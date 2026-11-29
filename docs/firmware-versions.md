@@ -23,7 +23,7 @@ is what the code itself shows.
 | Command table | RAM (from `.data`) | RAM 0x2000003E | flash 0x0801DB01 |
 | Flash records | 0x0803D800 / F000 / F800 | same | same |
 | Bootloader state page 0x0803D000 | never touched | **read and written at boot** | same |
-| Languages | English | English, **Deutsch** | English, Deutsch |
+| Languages | English, 中文 | English, 中文, **Deutsch** | English, 中文, Deutsch, **Русский** |
 | `serial-update.py` checks | refused (known wrong for v3.x boards) | pass | pass |
 
 ## What the images agree on: one board family
@@ -125,10 +125,21 @@ PB10), plus a second window helper for 2×2 plots (`0x08006BEA`). Same pins
 and the same DCS opcodes: a speed-up, not new hardware. It also uses TIM2
 CCR4 directly (the beeper's duty, i.e. volume) and reads TIM4's counter.
 
-### Deutsch
+### Languages
 
-4.7.0 and 4.9.1 contain a German UI language ("Deutsch"). V2.1.2 has English
-only.
+Read from the UI strings in each image (the language menu's own names and
+labels such as 直流电压 / "Функция"):
+
+| | English | 中文 (Chinese) | Deutsch | Русский |
+| --- | --- | --- | --- | --- |
+| V2.1.2 | yes | yes (GBK) | no | no |
+| V4.7.0 | yes | yes (GBK) | yes | not found |
+| V4.9.1 | yes | yes (UTF-8) | yes | yes (UTF-8) |
+
+"Not found" means no Russian strings in UTF-8, CP1251, KOI8-R, CP866,
+ISO 8859-5 or UTF-16, raw or in the unpacked `.data`. A private glyph
+encoding can't be ruled out, because V4.2.0 shows Russian on an owner's
+XDM1241 (#306, screenshot). V4.9.1 switched all UI text to UTF-8.
 
 ## One image for XDM1041 and XDM1241
 

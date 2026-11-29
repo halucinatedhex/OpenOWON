@@ -94,7 +94,7 @@ the XDM2041 record.
 | 4.0.0 (2023) | GD32 | ceramic 1000 V fuses; MCU-board LDO replaced by a switcher | #231 |
 | 4.1, 4.2.0, 4.3.0, 4.4.0, 4.5.0 | GD32 | 4.x exports the internal record (`int:record?`) | #233, #236, #241, #255, #262, #282 |
 | 4.7.0 | GD32 | posted as a .7z by a user who says it "doesn't work well". In `firmware/`: structurally a normal 4.x build, same pin map as 4.9.1 (`firmware-versions.md`). Provenance unverifiable | #283 |
-| 4.9.1 (20260111) | GD32 | archive.org upload, "complete firmware for XDM1041 and XDM1241"; restored avrnoob's meter; uploader: updates 4.2.1. Adds German. In `firmware/` | #301–#304 |
+| 4.9.1 (20260111) | GD32 | archive.org upload, "complete firmware for XDM1041 and XDM1241"; restored avrnoob's meter; uploader: updates 4.2.1. English, Chinese, German, Russian (UTF-8). In `firmware/` | #301–#304 |
 
 Our board, `XDM1041_dig_v1.7 (2023.09.18)`, runs stock **V4.3.0**
 (`*IDN?`, 2026-11-08), far newer than the v2.1.2 image we analysed. The

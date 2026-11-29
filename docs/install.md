@@ -34,7 +34,10 @@ record**, and the installer insists you save it first.
 ## What you need
 
 1. **The meter's USB cable and a computer with Python 3 and pyserial**
-   (`python3 -m pip install pyserial`).
+   (`python3 -m pip install pyserial`). macOS, Linux and Windows all work:
+   no OWON software is needed. The port is `/dev/cu.usbserial-XXXX` on a
+   Mac, usually `/dev/ttyUSB0` on Linux (check `ls /dev/ttyUSB* /dev/ttyACM*`
+   with the meter plugged in), `COMx` on Windows.
 2. **The firmware image**: `OpenOWON-<version>-xdm1241.bin` from
    [Releases](https://github.com/halucinatedhex/OpenOWON/releases) (check it
    against `SHA256SUMS`), or build it:
@@ -79,6 +82,33 @@ reset the meter into the bootloader and install. If anything else answers
 (or nothing), it stops without writing. Every update rewrites the whole
 application area, so **settings and recordings are cleared** by an update.
 
+## Installing OWON's firmware (stock V4.9.1)
+
+The same script installs OWON's own firmware, on a stock meter or back over
+OpenOWON, without OWON's Windows tool:
+
+```sh
+git clone https://github.com/halucinatedhex/OpenOWON && cd OpenOWON
+python3 -m pip install pyserial
+scripts/serial-update.py /dev/ttyUSB0 firmware/XDM1041_OS_V4.9.1_20260111.bin --restore
+```
+
+Type `INSTALL`, then switch the meter off and on when it asks. The same
+rules hold as for OpenOWON: area 5 (the application) only, never area 2
+(calibration, the area behind the corrupted calibration in thread #194);
+the image is checked before anything is sent; every 10 KB pack is
+acknowledged; the bootloader is untouched, so a failed transfer can be
+run again. Your model name, serial number and calibration live in the
+factory record, which this never writes.
+
+**Tested so far:** the transfer, many times, with OpenOWON's image. A
+stock image through `--restore` has **not yet been installed on a meter by
+us**; another owner restored their meter with V4.9.1 using OWON's tool
+(`firmware-versions.md`). If you try it, please report back. The languages
+each stock version offers are in `firmware-versions.md`.
+
+Never install V2.1.2 on a GD32 board: the script refuses it.
+
 ## If something goes wrong
 
 The bootloader is never touched, and it runs first at every power-on. So
@@ -92,7 +122,8 @@ bootloader. Run the installer again.
 | --- | --- |
 | Writes calibration (bootloader area 2) | **never**: there is no option for it, and the code refuses any area but 5 |
 | Image linked for the app slot | stack pointer in RAM; reset and exception vectors inside the image at 0x08002800 |
-| Size | OpenOWON must end before 0x08030000, where its own data log starts |
+| Size | OpenOWON must end before 0x08030000, where its own data log starts; a stock image (`--restore`) before 0x0803D800, stock's own records |
+| Known-wrong images | refused by hash (stock V2.1.2, built for the older board) |
 | First install without OWON's file | `--no-way-back`, a saved calibration record, and the phrase typed |
 | Updates | the meter must answer as OpenOWON before anything is written |
 | You are there | needs a terminal and the phrase typed (or `--confirm` with it) |

@@ -10,6 +10,11 @@ to stock. Each is un-ignored by name in `.gitignore`.
 [`docs/install.md`](../docs/install.md) first. Never send area 2
 (calibration).
 
+To install one (macOS, Linux or Windows, no OWON software):
+`scripts/serial-update.py PORT firmware/XDM1041_OS_V4.9.1_20260111.bin --restore`
+([Installing OWON's firmware](../docs/install.md#installing-owons-firmware-stock-v491)).
+Not yet done on a meter by us.
+
 What each image tells us about the hardware it was built for:
 [`docs/firmware-versions.md`](../docs/firmware-versions.md).
 
