@@ -58,3 +58,4 @@ Newest log entry at the bottom.
 - 2026-11-29: no new posts after #305, no PRs/issues; release downloads 0 -> 2 (bin, hex, sums).
 - 2026-11-29: no new posts after #305, no PRs/issues; release downloads 2 -> 3 (bin, hex, sums).
 - 2026-11-29: #306 Aldo22 (languages; Linux install of stock V4.9.1 with our script). Languages table corrected (V2.1.2 has Chinese). Downloads: bin 4, hex 4, sums 3.
+- 2026-11-29: owner had stock V4.9.1 installed on our meter (`--restore --reset`): works; factory record byte-identical (backups/serial-20261129-082957). Docs now say restore is tested; first install recommends `--stock firmware/XDM1041_OS_V4.9.1_20260111.bin`.

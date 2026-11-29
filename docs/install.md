@@ -4,17 +4,19 @@ OpenOWON installs over the meter's USB serial port, through OWON's own
 bootloader: the same path OWON uses for its updates. No opening the case,
 no debug probe.
 
-> **There is very likely no going back to OWON's firmware.**
+> **Installing replaces your OWON firmware, but there is a way back.**
 >
-> OWON's firmware for current XDM1241 hardware (the v3.x digital board,
-> firmware V4.x) is **not publicly available**, and OWON support declined
-> to send it when asked (2026-11). The bootloader erases the whole
-> application before writing a new one, so once OpenOWON is installed, the
-> stock firmware is gone, and you can only put it back if you have OWON's
-> update file for your exact hardware version.
+> The bootloader erases the whole application before writing a new one,
+> and you can't back the stock firmware up first: the chip is
+> **readout-protected** (below). OWON doesn't publish its V4.x firmware
+> and declined to send it when asked (2026-11).
 >
-> You also can't back the stock firmware up first: the chip is
-> **readout-protected** (below).
+> Another owner posted stock **V4.9.1**, which is in `firmware/`. We put it
+> back on our XDM1241 with the installer on 2026-11-29 and it works:
+> display, keys and readings normal, calibration untouched
+> ([below](#installing-owons-firmware-stock-v491)). That is one meter and
+> one board revision (`XDM1041_dig_v1.7`, GD32F303); it is not OWON's
+> word, and it may not be the version your meter shipped with.
 >
 > **Your calibration is kept.** It lives in its own flash page, which the
 > installer never writes, and OpenOWON reads it, never changes it.
@@ -51,23 +53,21 @@ record**, and the installer insists you save it first.
    scripts/serial-dump.py /dev/cu.usbserial-XXXX
    ```
    Keep that folder somewhere safe.
-2. **Install:**
+2. **Install**, naming stock V4.9.1 as your way back:
    ```sh
-   scripts/serial-update.py /dev/cu.usbserial-XXXX firmware.bin --no-way-back
+   scripts/serial-update.py /dev/cu.usbserial-XXXX firmware.bin \
+       --stock firmware/XDM1041_OS_V4.9.1_20260111.bin
    ```
-   It checks the image, finds your saved calibration, and asks you to type
-   `NO WAY BACK`.
+   It checks both images and asks you to type `INSTALL`. (Without a stock
+   image, `--no-way-back` also works: it insists on your saved calibration
+   and asks you to type `NO WAY BACK`.)
 3. When it says **"Switch the meter ON now"**, switch the meter off, then on.
    The bootloader only listens for a moment after power-on.
 4. It writes the image in 10 KB packs, each acknowledged by the meter (about
    20 s in all), then starts OpenOWON.
 
-If you do have OWON's update file for your meter, pass it instead of
-`--no-way-back` (`--stock OWON_FILE.bin`), and keep it: it is your way back
-(`--restore`). Stock V4.9.1, posted by another owner as "complete firmware
-for XDM1041 and XDM1241", is in `firmware/`: a **candidate** way back,
-checked offline only, not yet restored on a meter by us
-(`firmware-versions.md`).
+If you have OWON's own update file for your meter, you can pass that to
+`--stock` instead, and keep it.
 
 ## Updating
 
@@ -84,8 +84,8 @@ application area, so **settings and recordings are cleared** by an update.
 
 ## Installing OWON's firmware (stock V4.9.1)
 
-The same script installs OWON's own firmware, on a stock meter or back over
-OpenOWON, without OWON's Windows tool:
+The same script installs OWON's own firmware, back over OpenOWON or on a
+stock meter, without OWON's Windows tool:
 
 ```sh
 git clone https://github.com/halucinatedhex/OpenOWON && cd OpenOWON
@@ -93,7 +93,8 @@ python3 -m pip install pyserial
 scripts/serial-update.py /dev/ttyUSB0 firmware/XDM1041_OS_V4.9.1_20260111.bin --restore
 ```
 
-Type `INSTALL`, then switch the meter off and on when it asks. The same
+Type `INSTALL`, then switch the meter off and on when it asks. Coming
+from OpenOWON, add `--reset` and no power cycle is needed. The same
 rules hold as for OpenOWON: area 5 (the application) only, never area 2
 (calibration, the area behind the corrupted calibration in thread #194);
 the image is checked before anything is sent; every 10 KB pack is
@@ -101,11 +102,20 @@ acknowledged; the bootloader is untouched, so a failed transfer can be
 run again. Your model name, serial number and calibration live in the
 factory record, which this never writes.
 
-**Tested so far:** the transfer, many times, with OpenOWON's image. A
-stock image through `--restore` has **not yet been installed on a meter by
-us**; another owner restored their meter with V4.9.1 using OWON's tool
-(`firmware-versions.md`). If you try it, please report back. The languages
-each stock version offers are in `firmware-versions.md`.
+**Tested on 2026-11-29** on our XDM1241 (`XDM1041_dig_v1.7`, GD32F303),
+from OpenOWON with `--restore --reset`: all 17 packs acknowledged, stock
+V4.9.1 started, display, keys and readings normal. The meter reports
+`V4.3.0` over SCPI and on screen, because the model and version shown come
+from the factory record, not the firmware file. The factory record
+(calibration included) read back byte-identical to a dump taken under the
+original stock firmware three weeks earlier. From a stock meter the
+bootloader steps are the same; only the power cycle differs. Other boards
+and versions: please report back. The languages each stock version offers
+are in `firmware-versions.md`.
+
+Back to OpenOWON from stock: the first-install command above (stock can't
+be reset into the bootloader over serial, so switch the meter off and on
+when asked).
 
 Never install V2.1.2 on a GD32 board: the script refuses it.
 

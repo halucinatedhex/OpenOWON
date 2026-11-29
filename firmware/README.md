@@ -13,7 +13,8 @@ to stock. Each is un-ignored by name in `.gitignore`.
 To install one (macOS, Linux or Windows, no OWON software):
 `scripts/serial-update.py PORT firmware/XDM1041_OS_V4.9.1_20260111.bin --restore`
 ([Installing OWON's firmware](../docs/install.md#installing-owons-firmware-stock-v491)).
-Not yet done on a meter by us.
+V4.9.1 was installed this way on our XDM1241 (`dig_v1.7`) on 2026-11-29 and
+works, calibration untouched.
 
 What each image tells us about the hardware it was built for:
 [`docs/firmware-versions.md`](../docs/firmware-versions.md).
@@ -23,8 +24,8 @@ What each image tells us about the hardware it was built for:
 | Version | File | Bytes | SHA-256 | Source | Status |
 | --- | --- | --- | --- | --- | --- |
 | **V2.1.2** (20210525) | `XDM1041_OS_V2.1.2_20210525.bin` | 119,092 | `16e2706a0f3160d5efd742969f1defe2131c2886c779f17a996111568da67224` | OWON, via [TheHWcave/OWON-XDM1041](https://github.com/TheHWcave/OWON-XDM1041) (OWON's updater, split into chunks) | analysed in depth (`firmware-analysis.md`); `make setup` needs it |
-| **V4.7.0** | `OS--XDM1041_OS_v4.7.0.bin` | 150,804 | `37600a5800b4b14301e118c1281a01745147b1294f109f4a0ee6a47f7e7590b9` | EEVblog [#283](https://www.eevblog.com/forum/testgear/owon-xdm1041-the-unknown-multimeter/275/), user Muck, 2026-07-29: `OS--XDM1041_OS_v4.7.0.7z` (76,344 B, one file inside), "got it from a colleague, doesn't work well for me" | triaged, pin map, symbols ported |
-| **V4.9.1** (20260111) | `XDM1041_OS_V4.9.1_20260111.bin` | 165,504 | `735492f5b90ac7dee63bcb255e43d63a289aefd17c0b885c4a57bb715576f08b` | [archive.org/details/xdm-1041-os-v-4.9.1-20260111](https://archive.org/details/xdm-1041-os-v-4.9.1-20260111), uploaded 2026-11-27, linked in EEVblog #301 (avrnoob): "complete firmware for XDM1041 and XDM1241"; MD5 `13de72b9c51480f42cd4d0a915edfc4a` matches the item's listing | triaged, pin map, symbols ported |
+| **V4.7.0** | `OS--XDM1041_OS_v4.7.0.bin` | 150,804 | `37600a5800b4b14301e118c1281a01745147b1294f109f4a0ee6a47f7e7590b9` | EEVblog [#283](https://www.eevblog.com/forum/testgear/owon-xdm1041-the-unknown-multimeter/275/), user Muck, 2026-07-29: `OS--XDM1041_OS_v4.7.0.7z` (76,344 B, one file inside), "got it from a colleague, doesn't work well for me" | triaged, pin map, symbols ported; **installed and working on our XDM1241 (`dig_v1.7`), 2026-11-29** |
+| **V4.9.1** (20260111) | `XDM1041_OS_V4.9.1_20260111.bin` | 165,504 | `735492f5b90ac7dee63bcb255e43d63a289aefd17c0b885c4a57bb715576f08b` | [archive.org/details/xdm-1041-os-v-4.9.1-20260111](https://archive.org/details/xdm-1041-os-v-4.9.1-20260111), uploaded 2026-11-27, linked in EEVblog #301 (avrnoob): "complete firmware for XDM1041 and XDM1241"; MD5 `13de72b9c51480f42cd4d0a915edfc4a` matches the item's listing | triaged, pin map, symbols ported; **installed and working on our XDM1241 (`dig_v1.7`), 2026-11-29** |
 
 None of these carries its own version number or date: the version a meter
 shows comes from its factory record (`settings-storage.md`). The filename and

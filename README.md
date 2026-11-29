@@ -23,10 +23,13 @@ temperature. Each was checked against reference parts
 ([test plan](docs/test-plan.md)). Still open: soft power-off and the
 off-state battery drain ([backlog](docs/backlog.md)).
 
-> **Installing replaces OWON's firmware, very likely for good.** OWON
-> doesn't publish its firmware for current hardware, and the chip is
-> readout-protected, so stock can't be backed up first. Your factory
-> calibration is kept. Read [Installing](docs/install.md) before you start.
+> **Installing replaces OWON's firmware.** The chip is readout-protected,
+> so stock can't be backed up first, and OWON doesn't publish its V4.x
+> firmware. There is a way back: stock V4.9.1, posted by another owner and
+> in `firmware/`, went back onto our XDM1241 with the same installer and
+> works ([tested 2026-11-29](docs/install.md#installing-owons-firmware-stock-v491)).
+> Your factory calibration is kept. Read [Installing](docs/install.md)
+> before you start.
 
 <p align="center">
 <img src="docs/screens/on-the-meter.gif" width="80%" alt="OpenOWON on an XDM1241: probing a 1.5 kΩ resistor, autoranging from overload to the reading">

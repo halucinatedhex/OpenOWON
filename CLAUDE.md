@@ -7,9 +7,11 @@ possesses, and writing replacement firmware for it.
 Not a patch on OWON's binary. The plan is `docs/replacement-plan.md`; read it
 before starting new work.
 
-Our firmware runs on the owner's meter (the `xdm1241-ui` build, installed
-over serial through OWON's bootloader). Stock is gone from it for good, and
-the chip is readout-protected, so SWD can identify it and nothing more
+Our firmware has run on the owner's meter (the `xdm1241-ui` build, installed
+over serial through OWON's bootloader). **Since 2026-11-29 the meter runs
+stock V4.9.1** (restored with `serial-update.py --restore --reset`; works,
+calibration untouched), so stock is restorable. The
+chip is readout-protected, so SWD can identify it and nothing more
 (`docs/readout-protection.md`). Work offline first; bench time is scarce
 ("Working with the owner" below).
 
@@ -281,7 +283,7 @@ PT1000 on the confirmed ohms rows). Plus everything stock never had
 (`README.md`, `docs/features.md`). Per-test results and dates:
 `docs/test-plan.md` "Where things stand"; the AFE rows: `docs/afe-table.md`.
 
-The meter runs the `xdm1241-ui` build, left on DC volts.
+The meter runs **stock V4.9.1** (2026-11-29). Back to OpenOWON: `serial-update.py <port> <img> --stock firmware/XDM1041_OS_V4.9.1_20260111.bin` with a power cycle (stock can't be `--reset`), owner's OK first.
 
 Open, roughly in priority order (`docs/backlog.md` has the rest):
 

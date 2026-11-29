@@ -24,7 +24,7 @@ is what the code itself shows.
 | Flash records | 0x0803D800 / F000 / F800 | same | same |
 | Bootloader state page 0x0803D000 | never touched | **read and written at boot** | same |
 | Languages | English, 中文 | English, 中文, **Deutsch** | English, 中文, Deutsch, **Русский** |
-| `serial-update.py` checks | refused (known wrong for v3.x boards) | pass | pass |
+| `serial-update.py` checks | refused (known wrong for v3.x boards) | pass | pass; **installed and working on our XDM1241, 2026-11-29** |
 
 ## What the images agree on: one board family
 
@@ -156,8 +156,15 @@ it carries someone else's calibration.**
 
 ## V4.9.1 as a way back to stock
 
-The backlog says stock can't be restored to our meter because OWON won't
-supply V4.x (B7a, B9). V4.9.1 changes that on paper:
+**Tested on our meter on 2026-11-29: V4.9.1 works on a `dig_v1.7` XDM1241.**
+Installed from OpenOWON with `serial-update.py --restore --reset` (17 packs,
+each acknowledged); stock started, and the owner checked display, keys and
+readings. Over SCPI it answers `OWON,XDM1241,<serial>,V4.3.0,3`: the version
+is the factory record's, not the file's, which confirms the section above.
+The factory record read back (`serial-dump.py`, read-only) is byte-identical
+to the dumps taken under the original V4.3.0 on 2026-11-08/09.
+
+Why it was expected to work, from the offline analysis:
 - it passes every check `serial-update.py` makes (linked at 0x08002800, 17
   packs, ends far below 0x0803D800);
 - it uses the same three records, so our factory record (calibration
@@ -166,11 +173,10 @@ supply V4.x (B7a, B9). V4.9.1 changes that on paper:
   handshake);
 - its pin map is a superset of what our board is known to wire.
 
-Not proven: that it runs on a `dig_v1.7` board. Its provenance is the poster's
-word, and #304 warns that firmware isn't universal across revisions. avrnoob
-(#301) restored a meter with it and the uploader reports it updating 4.2.1.
-The test would be `serial-update.py --restore` on our meter, which wipes our
-data log and settings (B8) like any update. That is the owner's call.
+Still open: other board revisions (#304 warns that firmware isn't universal
+across them) and the XDM1041. Its provenance is the poster's word; avrnoob
+(#301) also restored a meter with it, and the uploader reports it updating
+4.2.1.
 
 ## Open
 
