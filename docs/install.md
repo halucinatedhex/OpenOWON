@@ -61,8 +61,12 @@ record**, and the installer insists you save it first.
    It checks both images and asks you to type `INSTALL`. (Without a stock
    image, `--no-way-back` also works: it insists on your saved calibration
    and asks you to type `NO WAY BACK`.)
-3. When it says **"Switch the meter ON now"**, switch the meter off, then on.
-   The bootloader only listens for a moment after power-on.
+3. **Switch the meter off before you start**, and switch it on when it
+   says **"Switch the meter ON now"**. The bootloader only listens for a
+   moment after power-on. If stock is left running while the installer
+   calls, stock can answer first: the installer then stops with "no
+   acknowledgement to the area byte" having written nothing (seen with
+   V4.9.1, 2026-11-29). Switch off and run it again.
 4. It writes the image in 10 KB packs, each acknowledged by the meter (about
    20 s in all), then starts OpenOWON.
 
@@ -93,7 +97,8 @@ python3 -m pip install pyserial
 scripts/serial-update.py /dev/ttyUSB0 firmware/XDM1041_OS_V4.9.1_20260111.bin --restore
 ```
 
-Type `INSTALL`, then switch the meter off and on when it asks. Coming
+Switch the meter off first, type `INSTALL`, then switch it on when it
+asks. Coming
 from OpenOWON, add `--reset` and no power cycle is needed. The same
 rules hold as for OpenOWON: area 5 (the application) only, never area 2
 (calibration, the area behind the corrupted calibration in thread #194);
@@ -113,9 +118,10 @@ bootloader steps are the same; only the power cycle differs. Other boards
 and versions: please report back. The languages each stock version offers
 are in `firmware-versions.md`.
 
-Back to OpenOWON from stock: the first-install command above (stock can't
-be reset into the bootloader over serial, so switch the meter off and on
-when asked).
+Back to OpenOWON from stock: the first-install command above, with the
+meter off until it asks (stock can't be reset into the bootloader over
+serial). **Round trip done on our meter on 2026-11-29**: OpenOWON → stock
+V4.9.1 → OpenOWON 0.1.0 (the release `.bin`, with `--stock` naming V4.9.1).
 
 Never install V2.1.2 on a GD32 board: the script refuses it.
 
