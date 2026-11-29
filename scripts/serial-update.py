@@ -66,8 +66,9 @@ class UpdateError(Exception):
 # Images known to be wrong for this meter (GD32F303 board, v3.x/v4.x firmware).
 WRONG_FOR_THIS_METER = {
     "16e2706a0f3160d5efd742969f1defe2131c2886c779f17a996111568da67224":
-        "OWON v2.1.2, built for the older STM32F103 board (its 43-entry IRQ "
-        "table proves it); OWON says v3.x boards have a different panel",
+        "OWON v2.1.2, built for the older STM32F103 board (owners and OWON say "
+        "so); OWON says v3.x boards have a different panel, and it lacks the "
+        "4.x bootloader handshake (docs/firmware-versions.md)",
 }
 
 

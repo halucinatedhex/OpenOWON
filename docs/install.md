@@ -59,7 +59,10 @@ record**, and the installer insists you save it first.
 
 If you do have OWON's update file for your meter, pass it instead of
 `--no-way-back` (`--stock OWON_FILE.bin`), and keep it: it is your way back
-(`--restore`).
+(`--restore`). Stock V4.9.1, posted by another owner as "complete firmware
+for XDM1041 and XDM1241", is in `firmware/`: a **candidate** way back,
+checked offline only, not yet restored on a meter by us
+(`firmware-versions.md`).
 
 ## Updating
 

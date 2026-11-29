@@ -5,8 +5,10 @@ Analysed 2026-11-06 from `firmware/XDM1041_OS_V2.1.2_20210525.bin`
 share via [TheHWcave](https://github.com/TheHWcave/OWON-XDM1041).
 
 **Caveat on applicability.** This image targets the **STM32F103** (v2.x
-hardware), not the GD32F303 on our v3.x board — proven below by the 43-entry
-IRQ table. The application logic, SCPI grammar, UI strings and range tables
+hardware), not the GD32F303 on our v3.x board, by owners' and OWON's
+accounts. (The 43-entry IRQ table, once cited as proof, is shared by the
+GD32-era 4.x images: `firmware-versions.md`.) Its GPIO pin map matches
+the 4.x builds pin for pin. The application logic, SCPI grammar, UI strings and range tables
 carry over directly. Register-level peripheral setup does not, though the two
 parts are largely register-compatible anyway.
 
@@ -48,7 +50,9 @@ away for no benefit.
 ## Vector table
 
 59 entries, 0xEC bytes → **43 external IRQs, exactly STM32F103 medium-density.**
-That is the proof this build targets the STM32F103, not the GD32F303.
+This was once taken as proof that the build targets the STM32F103. **It isn't:**
+OWON's 4.x images, which run on GD32F303 boards, have the same 43-entry
+table (`firmware-versions.md`). OWON kept the F10x startup file throughout.
 
 Only six vectors point at real code; every other entry is a `b .` or `bx lr` stub:
 

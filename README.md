@@ -119,7 +119,7 @@ Stock behaviour was measured on our V4.3.0 meter or reported on the
 ## For developers
 
 ```sh
-make setup      # once: needs OWON's v2.1.2 image in firmware/ (firmware/README.md)
+make setup      # once: checks OWON's v2.1.2 image (committed in firmware/), makes the fonts
 make check      # everything without hardware: unit tests, the simulator, the target builds
 make sim        # run the whole meter on your computer; screenshots in build/
 ```
@@ -171,6 +171,8 @@ licence (SIL OFL 1.1, `lib/ui/LICENSE-Liberation`).
 
 ## Not affiliated with OWON
 
-An independent project. OWON's firmware, manual and datasheets are not
-included; the READMEs in `firmware/`, `docs/manual/` and
+An independent project. OWON's stock firmware images are redistributed in
+`firmware/` (catalog, sources and checksums in its README), as a way back to
+stock and for analysis; they remain OWON's code. OWON's manual and the
+datasheets are not included: the READMEs in `docs/manual/` and
 `docs/datasheets/` say where to get them.

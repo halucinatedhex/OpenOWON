@@ -1,0 +1,146 @@
+# Ported from xdm1041_v2.1.2.sym by scripts/port-symbols.py
+# new image: XDM1041_OS_V4.9.1_20260111.bin @ 0x08002800
+# Each line records how it was found. Check UNMAPPED entries by hand.
+0x08002aac  stock_Reset_Handler          # v2 0x08002900, vector table slot 1
+0x08002b8c  stock_SystemInit             # v2 0x080029c4, signature
+# UNMAPPED stock___main                 was 0x080028ec: signature too short
+# UNMAPPED stock_scatterload            was 0x080132dc: signature not found (function changed?)
+0x08004d3a  stock_rt_entry               # v2 0x08004644, signature
+0x08005388  stock_RTC_IRQHandler         # v2 0x080049ac, vector table slot 19
+0x0800513a  stock_TIM1_UP_IRQHandler     # v2 0x080047ce, vector table slot 41
+0x080050f2  stock_TIM3_IRQHandler        # v2 0x08004786, vector table slot 45
+0x080051ac  stock_TIM4_IRQHandler        # v2 0x0800483a, vector table slot 46
+0x08005142  stock_USART1_IRQHandler      # v2 0x080047d6, vector table slot 53
+# UNMAPPED stock_scpi_enqueue           was 0x08010e1a: signature not found (function changed?)
+# UNMAPPED stock_scpi_service_loop      was 0x080125f4: signature not found (function changed?)
+# UNMAPPED stock_scpi_stage1            was 0x080110c0: signature not found (function changed?)
+# UNMAPPED stock_scpi_stage2            was 0x080110ea: signature not found (function changed?)
+# UNMAPPED stock_scpi_stage3            was 0x080124a8: signature not found (function changed?)
+# UNMAPPED stock_scpi_stage4            was 0x08012564: signature not found (function changed?)
+# UNMAPPED stock_scpi_after_service     was 0x0801230c: too small to fingerprint (2 bytes); maps only if called
+0x08018da0  stock_strlen                 # v2 0x080127c4, called from 0x8010ed6
+0x08018d58  stock_strcpy                 # v2 0x080127ee, called from 0x800eb20
+# UNMAPPED stock_memset_like            was 0x080130a0: signature not found (function changed?)
+# UNMAPPED stock_helper_13840           was 0x08013840: too small to fingerprint (4 bytes); maps only if called
+0x080189a0  stock_helper_137cc           # v2 0x080137cc, called from 0x800b166
+# UNMAPPED stock_helper_1255c           was 0x0801255c: signature too short
+0x20003c18  stock_scpi_state             # v2 0x20003c4c, literal (13 refs)
+# UNMAPPED stock_rx_index               was 0x20000028: no literal reference in a mapped function
+0x20006350  stock_initial_sp             # v2 0x20005260, vector table SP
+# UNMAPPED stock_kw_groups              was 0x0801e2bc: content not found
+# UNMAPPED stock_kw_func_responses      was 0x0801e310: content not found
+# UNMAPPED stock_kw_func_inputs         was 0x0801e344: content not found
+# UNMAPPED stock_keyword_table          was 0x0801ec04: content not found
+# UNMAPPED stock_digit_charset          was 0x0801d794: content not found
+0x080030fe  stock_FLASH_Unlock           # v2 0x08002c06, called from 0x8006564
+0x08003116  stock_FLASH_Lock             # v2 0x08002c1e, called from 0x8006564
+0x08003174  stock_FLASH_ErasePage        # v2 0x08002c7c, signature
+0x080032b6  stock_FLASH_ProgramWord      # v2 0x08002dbe, signature
+0x0800353a  stock_FLASH_ClearFlag        # v2 0x08003042, called from 0x8006564
+0x0800348c  stock_FLASH_ProgramOptionByte # v2 0x08002f94, signature
+0x08007670  stock_store_write            # v2 0x08006564, signature
+0x0800777c  stock_store_read             # v2 0x08006666, called from 0x8006540
+# UNMAPPED stock_store_write_factory    was 0x080065e8: signature too short
+0x08007700  stock_store_write_log        # v2 0x080065f4, called from 0x80070c6
+# UNMAPPED stock_store_write_prefs      was 0x08006600: signature not found (function changed?)
+0x0800764c  stock_store_read_prefs       # v2 0x08006540, called from 0x800457c
+# UNMAPPED stock_store_read_factory     was 0x0800654c: signature too short
+# UNMAPPED stock_store_read_log         was 0x08006558: signature too short
+0x08004bda  stock_store_load_all         # v2 0x0800457c, called from 0x8004644
+# UNMAPPED stock_prefs_defaults         was 0x08010a02: signature not found (function changed?)
+0x08007578  stock_uart_puts              # v2 0x08006474, signature
+0x20001548  stock_prefs_ram              # v2 0x200019a0, literal (16 refs)
+0x20001608  stock_factory_ram            # v2 0x20001a48, literal (23 refs)
+0x20001b80  stock_log_ram                # v2 0x20001fb8, literal (2 refs)
+0x20000f76  stock_range_fullscale        # v2 0x2000146e, literal (4 refs)
+0x08003616  stock_GPIO_Init              # v2 0x0800311e, signature
+0x080036ca  stock_GPIO_ReadInputDataBit  # v2 0x080031d2, signature
+# UNMAPPED stock_GPIO_ReadInputData     was 0x080031e0: too small to fingerprint (6 bytes); maps only if called
+0x080036de  stock_GPIO_ReadOutputDataBit # v2 0x080031e6, signature
+0x080036f2  stock_GPIO_SetBits           # v2 0x080031fa, called from 0x80077c8
+0x080036f6  stock_GPIO_ResetBits         # v2 0x080031fe, called from 0x8004c94
+# UNMAPPED stock_GPIO_WriteBit          was 0x08003202: signature too short
+# UNMAPPED stock_GPIO_Write             was 0x0800320c: too small to fingerprint (4 bytes); maps only if called
+0x08008984  stock_hy_write_byte          # v2 0x080077c8, signature
+# UNMAPPED stock_hy_set_mosi            was 0x080077b2: signature too short
+# UNMAPPED stock_hy_get_miso            was 0x080077be: signature too short
+0x08008948  stock_hy_cs                  # v2 0x0800778c, signature
+# UNMAPPED stock_hy_clk_low             was 0x0800777e: too small to fingerprint (2 bytes); maps only if called
+0x080089c6  stock_hy_read_byte           # v2 0x0800780a, signature
+0x08008a06  stock_hy_write_regs          # v2 0x0800784a, signature
+0x08008a38  stock_hy_write_reg1          # v2 0x0800787c, called from 0x800880a
+0x08008a44  stock_hy_read_regs           # v2 0x08007888, called from 0x800889c
+0x0801ffa8  stock_hy_reg_index_table     # v2 0x0801dd5c, literal (2 refs)
+# UNMAPPED stock_charset_index          was 0x08006704: signature not found (function changed?)
+# UNMAPPED stock_keypad_scan            was 0x08004e36: signature not found (function changed?)
+0x08005680  stock_keypad_row_select      # v2 0x08004c94, signature
+0x08006b3e  stock_lcd_write_byte         # v2 0x08005e9a, signature
+0x08006af6  stock_lcd_dc                 # v2 0x08005e52, called from 0x8005ec2
+0x08006b66  stock_lcd_cmd                # v2 0x08005ec2, signature
+0x08006b7a  stock_lcd_data               # v2 0x08005ed6, signature
+0x08006b8c  stock_lcd_set_window         # v2 0x08005ee8, signature
+0x08006c5a  stock_lcd_fill_rect          # v2 0x08005f46, signature
+0x0801db01  stock_lcd_cmd_table          # v2 0x2000003a, literal (1 refs)
+0x08002aec  stock_SetSysClock            # v2 0x08002924, signature
+0x08006a30  stock_lcd_gpio_init          # v2 0x08005d8c, signature
+0x08006b00  stock_lcd_reset              # v2 0x08005e5c, signature
+0x08007428  stock_lcd_display_on         # v2 0x08006064, called from 0x800457c
+0x080071c6  stock_lcd_backlight          # v2 0x080060c2, signature
+0x08006d64  stock_lcd_write16            # v2 0x08006050, called from 0x8006698
+# UNMAPPED stock_boot_init              was 0x0800465c: signature not found (function changed?)
+0x08009ab4  stock_ad1_read_scale         # v2 0x0800889c, signature
+0x0801d3f0  stock_aeabi_i2f              # v2 0x08012d00, called from 0x8005faa
+0x0801d480  stock_aeabi_ui2f             # v2 0x08012d12, called from 0x800889c
+0x0801c8d2  stock_aeabi_i2d              # v2 0x08012d38, called from 0x800b166
+0x0801d04c  stock_aeabi_f2d              # v2 0x08012e2c, called from 0x800b166
+0x0801c314  stock_aeabi_d2f              # v2 0x08012eb4, called from 0x8009566
+0x0801c818  stock_aeabi_d2iz             # v2 0x08012dbe, called from 0x800b166
+0x0801d18c  stock_aeabi_fdiv             # v2 0x0801292e, called from 0x8005faa
+0x0801d510  stock_aeabi_fmul             # v2 0x080128ca, called from 0x800889c
+0x0801c378  stock_aeabi_dadd             # v2 0x080129c2, called from 0x8009108
+0x0801ce78  stock_aeabi_dsub             # v2 0x08012b04, called from 0x800b166
+0x0801ca2c  stock_aeabi_dmul             # v2 0x08012b10, called from 0x8009108
+0x0801c4f0  stock_aeabi_ddiv             # v2 0x08012bf4, called from 0x800b166
+0x0800d0f0  stock_meas_dispatch          # v2 0x08009f3e, signature
+0x0800c2ee  stock_meas_dcv               # v2 0x08008cce, called from 0x8009f22
+0x08009e0a  stock_ad1_read_mag           # v2 0x08008c50, signature
+0x0800c2a6  stock_hy_data_ready          # v2 0x08008c86, signature
+0x08009c70  stock_meas_set_function      # v2 0x08008a50, called from 0x800b166
+0x0800ee14  stock_cal_screen             # v2 0x0800bb90, called from 0x800f13e
+# UNMAPPED stock_log_append             was 0x0800d83c: signature not found (function changed?)
+0x0800c3f4  stock_meas_dci               # v2 0x080092ac, called from 0x8009f3e
+0x0800c490  stock_meas_acv               # v2 0x080093ea, called from 0x8009f3e
+0x0800c5dc  stock_meas_aci               # v2 0x080094a8, called from 0x8009f3e
+0x0800c0f2  stock_hy_read_rms_sq         # v2 0x08009108, signature
+0x0800c698  stock_meas_ohm               # v2 0x08009566, called from 0x8009f22
+0x0800d02a  stock_meas_continuity        # v2 0x08009e76, called from 0x8009f3e
+0x0800cf04  stock_meas_diode             # v2 0x08009da2, called from 0x8009f3e
+0x0800c850  stock_meas_cap               # v2 0x0800971e, called from 0x8009fc6
+0x0800ccd2  stock_meas_freq              # v2 0x08009b4e, called from 0x8009f3e
+0x0800c18a  stock_meas_secondary_freq    # v2 0x080091a0, called from 0x8009f3e
+0x0800d0d4  stock_meas_temp_raw          # v2 0x08009f22, signature
+# UNMAPPED stock_cold_junction          was 0x08008dd4: signature not found (function changed?)
+# UNMAPPED stock_cold_junction_setup    was 0x08008ee0: signature not found (function changed?)
+# UNMAPPED stock_temp_convert           was 0x0800a1c8: signature not found (function changed?)
+# UNMAPPED stock_tc_k_emf               was 0x0800a14e: signature not found (function changed?)
+# UNMAPPED stock_interp_search          was 0x0800a048: signature not found (function changed?)
+0x0800bedc  stock_meas_filter            # v2 0x08008b5e, called from 0x8009566
+0x0800d4c2  stock_meas_finalise          # v2 0x0800a30a, called from 0x800b166
+# UNMAPPED stock_meas_db                was 0x0800e1f2: signature not found (function changed?)
+0x08005436  stock_delay_busy             # v2 0x08004a4a, signature
+0x0801b788  stock_log10                  # v2 0x080145c4, signature
+0x0801b86c  stock_pow                    # v2 0x080146a8, signature
+0x0801c244  stock_sqrt                   # v2 0x08015080, signature
+# UNMAPPED stock_ldexpf                 was 0x080129aa: signature not found (function changed?)
+0x0801da04  stock_ldexp                  # v2 0x08012cd2, called from 0x8014268
+0x0801d830  stock_aeabi_fsub             # v2 0x080128be, called from 0x8005faa
+0x0801d0a4  stock_aeabi_fadd             # v2 0x0801281a, called from 0x8005faa
+0x0801cc94  stock_aeabi_drsub            # v2 0x08012b0a, called from 0x8014268
+0x0801c900  stock_aeabi_ui2d             # v2 0x08012d5a, called from 0x8009108
+# UNMAPPED stock_table_type_k_mv        was 0x0801de58: content search: 2 hits
+0x080204c0  stock_table_pt100_ohm        # v2 0x0801e0ec, content (32 bytes, unique)
+0x0802066c  stock_table_dbm_rref         # v2 0x0801e298, content (32 bytes, unique)
+0x20003b78  stock_cal_mode               # v2 0x200016b4, literal (4 refs)
+0x0801095e  stock_log_view_page          # v2 0x0800d2fc, called from 0x80070c6
+0x20003720  stock_meas_state             # v2 0x20003768, literal (68 refs)
+# UNMAPPED stock_dump_settings_uart     was 0x08006606: signature not found (function changed?)

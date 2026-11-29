@@ -64,7 +64,7 @@ You need:
 
 ```sh
 git clone <repo> && cd <repo>
-# put OWON's v2.1.2 image in firmware/ (firmware/README.md says where)
+# OWON's v2.1.2 image is already in firmware/ (firmware/README.md)
 make setup      # checks the image, generates lib/ui/stock_fonts.h from it
 make check      # should end with both target builds SUCCESS
 ```

@@ -34,6 +34,7 @@ this when touching measurement, drivers or storage; users don't.
 | --- | --- |
 | [bootloader.md](bootloader.md) | OWON's bootloader, read off our meter: panel init, update erase range, start-up |
 | [community-research.md](community-research.md) | what other owners found: hardware versions, bootloader protocol, hidden menus, prior art |
+| [firmware-versions.md](firmware-versions.md) | stock V2.1.2, V4.7.0 and V4.9.1 compared: what changed in the hardware they drive. Catalog of images: [firmware/README.md](../firmware/README.md) |
 | [hardware.md](hardware.md) | the boards, pin map, open questions |
 | [measurement.md](measurement.md) | every function, from register to displayed value |
 | [calibration.md](calibration.md) | the calibration record and how it is applied |

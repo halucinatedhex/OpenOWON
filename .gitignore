@@ -16,7 +16,14 @@ __pycache__/
 
 # Third-party files, not ours to redistribute. Each folder's README says
 # where to get them; `make setup` checks the image and generates the rest.
+# Exception: OWON's stock images catalogued in firmware/README.md ARE
+# committed, in both repos (owner's decision, 2026-11-28): V2.1.2 so a fresh
+# clone can run `make setup`, the 4.x ones as a way back to stock. Each is
+# listed there by name and SHA-256, and un-ignored here by name.
 firmware/*.bin
+!firmware/XDM1041_OS_V2.1.2_20210525.bin
+!firmware/OS--XDM1041_OS_v4.7.0.bin
+!firmware/XDM1041_OS_V4.9.1_20260111.bin
 docs/manual/*
 !docs/manual/README.md
 docs/datasheets/*

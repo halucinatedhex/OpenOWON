@@ -1,7 +1,7 @@
 # One entry point. `make` on its own lists the targets.
 .DEFAULT_GOAL := help
 
-# Third-party files are not in the repo (README.md, "Files you supply").
+# OWON's stock images are committed in firmware/ (firmware/README.md).
 STOCK_IMAGE  = firmware/XDM1041_OS_V2.1.2_20210525.bin
 STOCK_SHA256 = 16e2706a0f3160d5efd742969f1defe2131c2886c779f17a996111568da67224
 FONTS_H      = lib/ui/stock_fonts.h

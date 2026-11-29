@@ -43,6 +43,7 @@ the chip is readout-protected, so SWD can identify it and nothing more
 | `docs/modifying.md` | the code-cave/extension path (not the chosen route; tooling in `attic/extension/`) |
 | `docs/backlog.md` | **the prioritised backlog**, hardware mods included |
 | `docs/community-research.md` | **what other owners found**: versions, bootloader protocol, hidden menus, prior art |
+| `docs/firmware-versions.md` | **stock V2.1.2 / V4.7.0 / V4.9.1 compared**: pin maps, ADC, bootloader handshake, V4.9.1 as a way back. Catalog of images: `firmware/README.md` |
 | `docs/wishlist.md` | feasibility reasoning behind the backlog |
 | `docs/readout-protection.md` | **our meter is protected**: what that blocks, what is recoverable, why serial |
 | `docs/hardware.md` | board-level notes |
@@ -90,10 +91,13 @@ whole chip, bootloader included.
 | U6 | **ATtiny202**, beside the power circuit with power-button routing — almost certainly soft power control via `PWR_EN` |
 | Probe | ST-Link V2 clone via OpenOCD: **SWDIO/SWCLK labels swapped, RST pin dead**. A J-Link is available but changes nothing on a protected chip |
 
-The released firmware image is **v2.1.2, built for the v2.x STM32F103 board**
-(proved by its 43-entry IRQ table). The owner's board is v3.x with the
+The analysed image is **v2.1.2, said to be built for the v2.x STM32F103 board**
+(owners and OWON say so; its 43-entry IRQ table is **not** evidence, since the
+GD32-era 4.x images have the same one). The owner's board is v3.x with the
 GD32F303. Logic, strings and grammar transfer; **addresses will not** —
-re-derive them against a v3.x dump.
+re-derive them against a v3.x dump. **Stock V4.7.0 and V4.9.1 images are now
+in `firmware/`**: same pin map as v2.1.2 plus PB0 (ADC) and PA12, with
+symbols ported (`docs/firmware-versions.md`).
 
 ---
 
@@ -169,6 +173,7 @@ Env vars: `PROBE`, `SWD_SPEED`, `JLINK_DEVICE`, `GDB_PORT`.
 | `scripts/unpack-data.py` | **decompress `.data`** — do this before looking for any table |
 | `scripts/dump-tables.py` | walk `.data` for string-pointer tables |
 | `scripts/pinmap.py` | GPIO pin map from every `GPIO_Init` call |
+| `scripts/fw-callargs.py` | **constant arguments of every call to a function, straight from the image** (no Ghidra): `gpio --summary` pin map, `lcd` command stream, `call <fn> [n]`. Needs `pip install capstone`. Resolves the stack-built structs `pinmap.py` misses |
 | `scripts/extract-fonts.py` | locate and emit stock fonts |
 | `scripts/emu-afe-table.py` | **run v2.1.2 in an emulator**: the HY3131 + relay writes for every function/range (needs `pip install unicorn`) |
 | `scripts/port-symbols.py` | map v2.1.2 symbols onto another build (tested on a synthetic v3) |
@@ -219,7 +224,7 @@ test/            Unity tests, `pio test -e native`
 scripts/         hardware workflow + offline analysis
 ghidra/          scripted headless analysis (out/ is gitignored, regenerable)
 symbols/         recovered addresses
-firmware/        stock image
+firmware/        stock images (V2.1.2, V4.7.0, V4.9.1) + catalog + watch-state.md
 docs/            all findings
 docs/photos/     board photographs (metadata stripped)
 docs/manual/     user manual: not committed (README says where to get it)
@@ -336,8 +341,10 @@ Standing rules from the owner, on top of the hard rule above:
 ## Repos and publishing
 
 - **halucinatedhex/OpenOWON-dev** (private): this repo, full history,
-  `backups/` and OWON's v2.1.2 image `firmware/XDM1041_OS_V2.1.2_20210525.bin`
-  committed (OWON's code: never public; the export drops both). The
+  `backups/` committed (a meter's dump and serial number: never public; the
+  export drops it). **The stock images catalogued in `firmware/README.md`
+  are public, by the owner's decision of 2026-11-28**: the export keeps
+  them, so other owners have a way back to stock. The
   workshop Mac's clone may still point at the old name: `git remote
   set-url origin https://github.com/halucinatedhex/OpenOWON-dev.git`.
 - **halucinatedhex/OpenOWON**: the public face, one squashed GPL-3.0
@@ -349,7 +356,8 @@ Standing rules from the owner, on top of the hard rule above:
   <353946089+halucinatedhex@users.noreply.github.com>` (set in this
   repo's git config; set it on a new clone). Strip photo metadata
   before committing (`exiftool -all=`; iPhone photos carry GPS).
-- **Never commit** other `firmware/*.bin`, `docs/manual/`, `docs/datasheets/`,
+- **Never commit** `firmware/*.bin` not catalogued in `firmware/README.md`
+  (each stock image gets a row and a `!firmware/<name>` line in `.gitignore`), `docs/manual/`, `docs/datasheets/`,
   `lib/ui/stock_fonts.h` (generated), `footage/`, `screenlog.0`,
   `__pycache__`. OWON/HYCON material is the rule; openly licensed
   material (the Liberation-derived label font) is committed with its
