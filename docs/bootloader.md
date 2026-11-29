@@ -109,7 +109,7 @@ The protocol (`community-research.md`) as the code implements it:
 
 | Area | Erases | When |
 | --- | --- | --- |
-| **5 (application)** | **117 pages of 2 KB from 0x08002800: 0x08002800-0x0803CFFF**, always, whatever the image size | as soon as the area is chosen, before the pack count. That's why the dumper's erase "took 0.05 s" and why stock didn't survive |
+| **5 (application)** | **117 pages of 2 KB from 0x08002800: 0x08002800-0x0803CFFF**, always, whatever the image size | as soon as the area is chosen, before the pack count. **Measured on the meter (2026-11-29, every byte logged): the area byte's ack comes 2.55 s after it**, about 22 ms per page for 117 pages, while the pack count is acked in 0.05 s. That's why the dumper's "erase" (timed at the pack count) "took 0.05 s", and why stock didn't survive |
 | 2 (calibration) | 1 page at **0x0803F800**: the factory record | as soon as the area is chosen. **Never send it** |
 
 Consequences for our firmware:

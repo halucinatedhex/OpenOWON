@@ -284,7 +284,7 @@ PT1000 on the confirmed ohms rows). Plus everything stock never had
 (`README.md`, `docs/features.md`). Per-test results and dates:
 `docs/test-plan.md` "Where things stand"; the AFE rows: `docs/afe-table.md`.
 
-The meter runs **OpenOWON 0.1.0** (the release `.bin`, reinstalled 2026-11-29 after the stock V4.9.1 round trip), left on DC volts. From stock, switch the meter **off** before the installer starts: stock running answers `start` with text holding a `7`; `serial-update.py` now ignores any answer with other printable text and keeps calling.
+The meter runs **OpenOWON 0.1.0** (the release `.bin`, reinstalled 2026-11-29 after the stock V4.9.1 round trip), left on DC volts. From stock, switch the meter **off** before the installer starts. Stock V4.9.1 sends nothing back to `start` (measured); `serial-update.py` ignores any answer in words (our status line holds 7s) and keeps calling. One install stopped at the area byte (bootloader answered, then silent; cause not reproduced, probably power). The area ack takes ~2.5 s: the bootloader erases there.
 
 Open, roughly in priority order (`docs/backlog.md` has the rest):
 

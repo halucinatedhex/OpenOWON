@@ -40,8 +40,10 @@ class SimBootloader:
     before then). `noise`: bytes it emits at power-on (ours sends 00 01 00).
     `drop_ack_at`: a step whose 7 never comes ("area", "count", or pack n).
     """
-    def __init__(self, clock, wakes_at=2.0, noise=b"\x00\x01\x00", drop_ack_at=None):
+    def __init__(self, clock, wakes_at=2.0, noise=b"\x00\x01\x00", drop_ack_at=None,
+                 erase_s=0.0):
         self.clock, self.wakes_at, self.noise = clock, wakes_at, noise
+        self.erase_s, self.held = erase_s, None
         self.drop = drop_ack_at
         self.state, self.out, self.buf = "off", b"", b""
         self.area = self.count = None
@@ -72,7 +74,10 @@ class SimBootloader:
             if b[0] == 0x02:
                 raise AssertionError("AREA 2 SENT: this would rewrite calibration")
             self.area, self.state = b[0], "count"
-            self._ack("area")
+            if self.erase_s and "area" != self.drop:   # the erase, then the ack
+                self.held = self.clock.now() + self.erase_s
+            else:
+                self._ack("area")
             return
         if self.state == "count":
             assert len(b) == 1
@@ -94,6 +99,8 @@ class SimBootloader:
             self.state = "app"
 
     def read(self, n):
+        if self.held is not None and self.clock.now() >= self.held:
+            self.held, self.out = None, self.out + b"7"
         chunk, self.out = self.out[:n], self.out[n:]
         return chunk
 
@@ -125,26 +132,28 @@ class OurFirmwareThenBootloader:
         return self.boot.read(n)
 
 
-class StockRunningThenBootloader:
-    """Stock left running while the installer calls (2026-11-29, V4.9.1):
-    it answers `start` with text that contains a 7, before the owner power
-    cycles. `split`: the 7 and the rest of the text arrive in separate reads.
-    At `wakes_at` the power cycle hands over to the simulated bootloader."""
-    def __init__(self, clock, wakes_at=5.0, reply=b"7 ERR undefined header\r\n", split=False):
+class FirmwareRunningThenBootloader:
+    """A firmware left running while the installer calls, talking in words
+    that hold a 7: our status line, `t=287s steps=4705 ...`. (Stock V4.9.1
+    says nothing to `start`, measured 2026-11-29.) `split`: the first 7 and
+    the rest arrive in separate reads. At `wakes_at` the power cycle hands
+    over to the simulated bootloader."""
+    def __init__(self, clock, wakes_at=5.0, reply=b"t=287s steps=4705 step_max=3ms\n", split=False):
         self.clock, self.reply, self.split = clock, reply, split
         self.boot = SimBootloader(clock, wakes_at=wakes_at)
-        self.out, self.later, self.to_stock = b"", b"", []
+        self.out, self.later, self.to_firmware = b"", b"", []
 
-    def running_stock(self):
+    def running(self):
         return self.clock.now() < self.boot.wakes_at
 
     def write(self, b):
-        if self.running_stock():
-            self.to_stock.append(bytes(b))
+        if self.running():
+            self.to_firmware.append(bytes(b))
             if bytes(b) == su.ENTRY:
                 if self.split:
-                    self.out += self.reply[:1]
-                    self.later += self.reply[1:]
+                    k = self.reply.index(b"7") + 1
+                    self.out += self.reply[k - 1:k]
+                    self.later += self.reply[k:]
                 else:
                     self.out += self.reply
             return
@@ -281,27 +290,38 @@ class Protocol(unittest.TestCase):
         with self.assertRaisesRegex(su.UpdateError, "area byte"):
             link.send_area(su.AREA_APP)
 
-    def test_stock_text_with_a_7_is_not_the_bootloader(self):
+    def test_a_status_line_with_a_7_is_not_the_bootloader(self):
         clock = Clock()
-        m = StockRunningThenBootloader(clock)
+        m = FirmwareRunningThenBootloader(clock)
         link = su.Link(m, clock=clock.now, sleep=clock.sleep, say=lambda *_: None)
         link.enter()
-        self.assertGreaterEqual(clock.now(), 5.0, "took stock's text for the bootloader")
+        self.assertGreaterEqual(clock.now(), 5.0, "took the firmware's words for the bootloader")
         img = image()
         link.install(img, su.packs_of(img))
         self.assertTrue(m.boot.exited)
-        self.assertEqual(set(m.to_stock), {su.ENTRY}, "stock got more than `start`")
+        self.assertEqual(set(m.to_firmware), {su.ENTRY}, "the firmware got more than `start`")
 
-    def test_stock_text_split_after_the_7_is_not_the_bootloader(self):
+    def test_a_status_line_split_after_its_7_is_not_the_bootloader(self):
         clock = Clock()
-        m = StockRunningThenBootloader(clock, split=True)
+        m = FirmwareRunningThenBootloader(clock, split=True)
         link = su.Link(m, clock=clock.now, sleep=clock.sleep, say=lambda *_: None)
         link.enter()
         self.assertGreaterEqual(clock.now(), 5.0)
         img = image()
         link.install(img, su.packs_of(img))
         self.assertTrue(m.boot.exited)
-        self.assertEqual(set(m.to_stock), {su.ENTRY})
+        self.assertEqual(set(m.to_firmware), {su.ENTRY})
+
+    def test_the_erase_is_timed_at_the_area_byte(self):
+        clock = Clock()
+        boot = SimBootloader(clock, erase_s=2.5)     # 2.55 s on our meter
+        link = su.Link(boot, clock=clock.now, sleep=clock.sleep, say=lambda *_: None)
+        link.enter()
+        img = image()
+        link.install(img, su.packs_of(img))
+        self.assertTrue(boot.exited)
+        self.assertGreaterEqual(link.erase_seconds, 2.5)
+        self.assertLess(link.erase_seconds, 2.7)
 
     def test_missing_ack_stops_the_transfer(self):
         with self.assertRaisesRegex(su.UpdateError, "pack 3/8"):

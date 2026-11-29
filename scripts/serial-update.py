@@ -55,9 +55,11 @@ ENTRY = b"start"
 
 def is_text(b):
     """Printable ASCII other than the ack. The bootloader sends only `7`s
-    (after power-on noise such as 00 01 00); a running application answers
-    in words. Stock V4.9.1 left on while the installer called took the
-    place of the bootloader this way (2026-11-29): its reply held a 7."""
+    (after power-on noise such as 00 01 00). A running application talks in
+    words: our firmware's once-a-second status line holds digits, 7 among
+    them, so without this check an install without --reset could take it
+    for the bootloader. (Stock V4.9.1 sends nothing at all in reply to
+    `start`: measured on the meter, 2026-11-29.)"""
     return any(0x20 <= c < 0x7F and c != ACK[0] for c in b)
 DUMPER_BANNER = b"XDM1241-OPEN dumper"
 OURS = (b"OpenOWON", b"XDM1241-OPEN")   # in every *IDN? of ours (older builds: the second); never in stock's
@@ -205,18 +207,20 @@ class Link:
             # Area 2 is the factory record. Nothing in this project writes it.
             raise UpdateError(f"refusing area 0x{area:02X}: only 0x05 (application)")
         self.port.write(bytes([area]))
+        t0 = self.clock()
         self.wait_ack("the area byte", 30.0)
+        # The bootloader erases the whole application area (117 pages) as
+        # soon as the area is chosen, before it acknowledges: about 2.5 s on
+        # our meter (2026-11-29, logged byte by byte; docs/bootloader.md).
+        self.erase_seconds = self.clock() - t0
 
     def install(self, img, packs):
+        self.say("Erasing the application area...")
         self.send_area(AREA_APP)
+        self.say(f"  area acknowledged after {self.erase_seconds:.2f} s (the erase)")
         self.port.write(bytes([len(packs)]))
-        self.say(f"Erasing, then writing {len(packs)} packs...")
-        t0 = self.clock()
+        self.say(f"Writing {len(packs)} packs...")
         self.wait_ack("the pack count", 30.0)
-        # The erase happens here. Its duration hints at how much was erased
-        # (GD32F303 page erase is tens of ms per 2 KB page): record it.
-        self.erase_seconds = self.clock() - t0
-        self.say(f"  pack count acknowledged after {self.erase_seconds:.2f} s (the erase)")
         for i, p in enumerate(packs, 1):
             self.port.write(p)
             self.wait_ack(f"pack {i}/{len(packs)}", 10.0)
@@ -368,8 +372,7 @@ def main(argv=None):
                 print("Our firmware didn't answer *IDN?; falling back to a power cycle.")
             link.enter(prompt=not reset)
             link.install(img, packs_of(img))
-            print(f"erase took {link.erase_seconds:.2f} s for {packs} pack(s): "
-                  "note it in docs/install.md")
+            print(f"erase took {link.erase_seconds:.2f} s")
         except UpdateError as e:
             print(f"ERR {e}", file=sys.stderr)
             print("The bootloader is still there: switch the meter off, then rerun "

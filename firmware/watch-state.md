@@ -53,3 +53,4 @@ Newest log entry at the bottom.
 - 2026-11-29: owner had stock V4.9.1 installed on our meter (`--restore --reset`): works; factory record byte-identical (backups/serial-20261129-082957). Docs now say restore is tested; first install recommends `--stock firmware/XDM1041_OS_V4.9.1_20260111.bin`.
 - 2026-11-29: owner posted #307 (answers #306). No other posts, no PRs/issues; downloads unchanged.
 - 2026-11-29: OpenOWON 0.1.0 reinstalled over stock V4.9.1 (meter off first; a first try with stock running got no area-byte ack, nothing written). Round trip done.
+- 2026-11-29: second round trip, testing the installer: stock V4.9.1 silent to `start`; factory record still identical; logged install (area ack after 2.55 s = the erase). OpenOWON 0.1.0 back on the meter.
