@@ -51,6 +51,14 @@ AREA_APP = 0x05
 ACK = b"7"
 EXIT = b"\x14"
 ENTRY = b"start"
+
+
+def is_text(b):
+    """Printable ASCII other than the ack. The bootloader sends only `7`s
+    (after power-on noise such as 00 01 00); a running application answers
+    in words. Stock V4.9.1 left on while the installer called took the
+    place of the bootloader this way (2026-11-29): its reply held a 7."""
+    return any(0x20 <= c < 0x7F and c != ACK[0] for c in b)
 DUMPER_BANNER = b"XDM1241-OPEN dumper"
 OURS = (b"OpenOWON", b"XDM1241-OPEN")   # in every *IDN? of ours (older builds: the second); never in stock's
 
@@ -127,11 +135,13 @@ class Link:
         self.port, self.clock, self.sleep, self.say = port, clock, sleep, say
 
     def drain(self, settle=0.3):
-        """Discard input for `settle` seconds (late acks to repeated `start`)."""
-        end = self.clock() + settle
+        """Discard input for `settle` seconds (late acks to repeated `start`);
+        returns what was read."""
+        got, end = b"", self.clock() + settle
         while self.clock() < end:
-            self.port.read(256)
+            got += self.port.read(256)
             self.sleep(0.05)
+        return got
 
     def wait_ack(self, what, timeout):
         end = self.clock() + timeout
@@ -165,17 +175,28 @@ class Link:
         return True
 
     def enter(self, timeout=120.0, prompt=True):
-        """Send `start` every 100 ms until the bootloader answers."""
+        """Send `start` every 100 ms until the bootloader answers: `7`s only.
+        An answer in words is a running application, not the bootloader:
+        keep calling until the meter is power cycled."""
         if prompt:
             self.say("Switch the meter ON now (or off and on again).")
-        end = self.clock() + timeout
+        self.port.read(65536)      # stale output (a heartbeat): not an answer to us
+        end, warned = self.clock() + timeout, False
         while self.clock() < end:
             self.port.write(ENTRY)
             self.sleep(0.1)
-            if ACK in self.port.read(1024):
-                self.say("Bootloader answered.")
-                self.drain()
-                return
+            got = self.port.read(1024)
+            if ACK not in got and not is_text(got):
+                continue
+            if not is_text(got):
+                got += self.drain()
+                if not is_text(got):
+                    self.say("Bootloader answered.")
+                    return
+            if not warned:
+                warned = True
+                self.say(f"The meter's firmware answered ({got[:40]!r}), not the "
+                         "bootloader: switch the meter OFF, then ON. Still calling.")
         raise UpdateError(f"the bootloader did not answer within {timeout:.0f} s: "
                           "was the meter switched on while this was waiting?")
 

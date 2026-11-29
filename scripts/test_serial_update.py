@@ -125,6 +125,41 @@ class OurFirmwareThenBootloader:
         return self.boot.read(n)
 
 
+class StockRunningThenBootloader:
+    """Stock left running while the installer calls (2026-11-29, V4.9.1):
+    it answers `start` with text that contains a 7, before the owner power
+    cycles. `split`: the 7 and the rest of the text arrive in separate reads.
+    At `wakes_at` the power cycle hands over to the simulated bootloader."""
+    def __init__(self, clock, wakes_at=5.0, reply=b"7 ERR undefined header\r\n", split=False):
+        self.clock, self.reply, self.split = clock, reply, split
+        self.boot = SimBootloader(clock, wakes_at=wakes_at)
+        self.out, self.later, self.to_stock = b"", b"", []
+
+    def running_stock(self):
+        return self.clock.now() < self.boot.wakes_at
+
+    def write(self, b):
+        if self.running_stock():
+            self.to_stock.append(bytes(b))
+            if bytes(b) == su.ENTRY:
+                if self.split:
+                    self.out += self.reply[:1]
+                    self.later += self.reply[1:]
+                else:
+                    self.out += self.reply
+            return
+        return self.boot.write(b)
+
+    def read(self, n):
+        if self.out:
+            chunk, self.out = self.out[:n], self.out[n:]
+            return chunk
+        if self.later:
+            chunk, self.later = self.later[:n], self.later[n:]
+            return chunk
+        return self.boot.read(n)
+
+
 def run(img, **sim):
     clock = Clock()
     boot = SimBootloader(clock, **sim)
@@ -245,6 +280,28 @@ class Protocol(unittest.TestCase):
         link.drain()
         with self.assertRaisesRegex(su.UpdateError, "area byte"):
             link.send_area(su.AREA_APP)
+
+    def test_stock_text_with_a_7_is_not_the_bootloader(self):
+        clock = Clock()
+        m = StockRunningThenBootloader(clock)
+        link = su.Link(m, clock=clock.now, sleep=clock.sleep, say=lambda *_: None)
+        link.enter()
+        self.assertGreaterEqual(clock.now(), 5.0, "took stock's text for the bootloader")
+        img = image()
+        link.install(img, su.packs_of(img))
+        self.assertTrue(m.boot.exited)
+        self.assertEqual(set(m.to_stock), {su.ENTRY}, "stock got more than `start`")
+
+    def test_stock_text_split_after_the_7_is_not_the_bootloader(self):
+        clock = Clock()
+        m = StockRunningThenBootloader(clock, split=True)
+        link = su.Link(m, clock=clock.now, sleep=clock.sleep, say=lambda *_: None)
+        link.enter()
+        self.assertGreaterEqual(clock.now(), 5.0)
+        img = image()
+        link.install(img, su.packs_of(img))
+        self.assertTrue(m.boot.exited)
+        self.assertEqual(set(m.to_stock), {su.ENTRY})
 
     def test_missing_ack_stops_the_transfer(self):
         with self.assertRaisesRegex(su.UpdateError, "pack 3/8"):

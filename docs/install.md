@@ -63,10 +63,12 @@ record**, and the installer insists you save it first.
    and asks you to type `NO WAY BACK`.)
 3. **Switch the meter off before you start**, and switch it on when it
    says **"Switch the meter ON now"**. The bootloader only listens for a
-   moment after power-on. If stock is left running while the installer
-   calls, stock can answer first: the installer then stops with "no
-   acknowledgement to the area byte" having written nothing (seen with
-   V4.9.1, 2026-11-29). Switch off and run it again.
+   moment after power-on. If stock is left running, it can answer the
+   installer's call (seen with V4.9.1, 2026-11-29): the installer tells its
+   reply from the bootloader's, says so, and keeps calling until you switch
+   the meter off and on. (Older copies of the installer took that reply
+   for the bootloader and stopped at "no acknowledgement to the area
+   byte", having written nothing.)
 4. It writes the image in 10 KB packs, each acknowledged by the meter (about
    20 s in all), then starts OpenOWON.
 
