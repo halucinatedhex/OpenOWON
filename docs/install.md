@@ -35,7 +35,9 @@ record**, and the installer insists you save it first.
 
 1. **The meter's USB cable and a computer with Python 3 and pyserial**
    (`python3 -m pip install pyserial`).
-2. **The firmware image**: a release file, or build it:
+2. **The firmware image**: `OpenOWON-<version>-xdm1241.bin` from
+   [Releases](https://github.com/halucinatedhex/OpenOWON/releases) (check it
+   against `SHA256SUMS`), or build it:
    `pio run -e xdm1241-ui` → `.pio/build/xdm1241-ui/firmware.bin`.
 
 ## First install

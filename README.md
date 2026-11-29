@@ -11,7 +11,7 @@ to open the case.
 | --- | --- | --- |
 | OWON XDM1241 | digital board `XDM1041_dig_v1.7`, GD32F303, stock V4.x | **Supported**: developed and tested on this meter |
 | OWON XDM1041 | the same digital board, mains-powered | Expected to work; not yet tested |
-| XDM1041 / XDM1241, older boards | STM32F103, stock v2.x | Not supported yet (different pin map) |
+| XDM1041 / XDM1241, older boards | STM32F103, stock v2.x | Not supported yet: untested (stock v2.1.2 drives the same pins, [firmware-versions](docs/firmware-versions.md)) |
 | OWON XDM2041 | same front-end chip, different board | Not supported yet |
 
 I'll add support for more hardware as I get access to it.
