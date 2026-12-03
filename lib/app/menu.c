@@ -21,6 +21,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_THRESHOLD] = "CONT THRESHOLD",
     [MI_DIODE_TH]  = "DIODE THRESHOLD",
     [MI_BARGRAPH]  = "BAR GRAPH",
+    [MI_BATT_GAUGE] = "BATTERY GAUGE",
     [MI_SPEED]     = "SPEED",
     [MI_TEMP_UNIT] = "TEMP UNIT",
     [MI_RTD_LEADS] = "PT100 LEADS",
@@ -31,6 +32,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_TERMINAL]  = "TERMINAL MODE",
     [MI_DEFAULTS]  = "LOAD DEFAULTS",
     [MI_VERSION]   = "VERSION",
+    [MI_MODEL]     = "MODEL",
     [MI_CLOCK]     = "CLOCK",
     [MI_SERIAL]    = "SERIAL NUM",
     [MI_CAL]       = "CALIBRATION",
@@ -83,6 +85,11 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BEEP_PATTERN: snprintf(out, cap, "%s", snd_pat_name[a->snd.pattern]); break;
     case MI_CLICK_LEN: snprintf(out, cap, "%u ms", a->snd.click_ms); break;
     case MI_BARGRAPH:  snprintf(out, cap, "%s", a->bargraph ? "ON" : "OFF"); break;
+    case MI_BATT_GAUGE: {
+        static const char *const g[APP_NGAUGE] = { "AUTO", "ON", "OFF" };
+        snprintf(out, cap, "%s", g[a->batt_gauge % APP_NGAUGE]);
+        break;
+    }
     case MI_TERMINAL:  snprintf(out, cap, "%s", a->terminal ? "ON" : "OFF"); break;
     case MI_SPEED:     snprintf(out, cap, "%s", speeds[a->rate % 3]); break;
     case MI_TEMP_UNIT: snprintf(out, cap, "%s", tunits[a->temp_unit % 3]); break;
@@ -91,6 +98,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BAUD:      snprintf(out, cap, "%lu", (unsigned long)menu_baud[a->baud_idx]); break;
     case MI_DEFAULTS:  snprintf(out, cap, "%s", a->menu_armed ? "Press > again" : ">"); break;
     case MI_VERSION:   snprintf(out, cap, "%s", APP_VERSION); break;
+    case MI_MODEL:     snprintf(out, cap, "%s", p->model && p->model[0] ? p->model : "UNKNOWN"); break;
     case MI_CLOCK: {                                 /* B33 */
         uint32_t t = p->clock_now ? p->clock_now() : 0;
         if (!p->clock_now) snprintf(out, cap, "NONE");
@@ -111,6 +119,8 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_BATTERY: {
         int mv = p->battery_mv ? p->battery_mv() : -1;
         if (mv < 0) snprintf(out, cap, "NOT MEASURED");
+        else if (app_battery_none(a, mv))            /* issue #1 */
+            snprintf(out, cap, "NONE  %d.%02d V", mv / 1000, (mv % 1000) / 10);
         else snprintf(out, cap, "%d.%02d V  %d%%", mv / 1000, (mv % 1000) / 10, app_battery_pct(mv));
         break;
     }
@@ -167,6 +177,9 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_BEEP_PATTERN: sound_step(&a->snd, 4, dir); app_sound(a, SND_TEST); break;
     case MI_CLICK_LEN:    sound_step(&a->snd, 3, dir); app_sound(a, SND_CLICK); break;
     case MI_BARGRAPH:  a->bargraph = !a->bargraph; break;
+    case MI_BATT_GAUGE:
+        a->batt_gauge = (uint8_t)((a->batt_gauge + APP_NGAUGE + dir) % APP_NGAUGE);
+        break;
     case MI_TERMINAL:  a->terminal = !a->terminal; break;
     case MI_CJ_OFFSET:
         a->cj_offset_dc = (int8_t)clampi(a->cj_offset_dc + dir, -APP_CJ_OFFSET_MAX, APP_CJ_OFFSET_MAX);

@@ -43,6 +43,7 @@ uint8_t  sim_board_tone_level(void);
 uint8_t  sim_board_backlight(void);
 uint32_t sim_board_baud(void);              /* last rate the app set, 0 if none */
 void     sim_board_set_battery_mv(int mv);  /* -1: no battery sense (stock board) */
+void     sim_board_set_model(const char *m); /* factory-record model; NULL/"" unknown */
 
 /* Serial port: send a line to the meter (a newline is appended), and take the
  * meter's replies one line at a time. take returns false when none is queued. */

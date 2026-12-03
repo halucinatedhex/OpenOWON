@@ -317,6 +317,7 @@ line between: display, measuring, sound, system.
 | Dim after | never, 1, 5, 15 or 30 min of no key presses; the first key press only wakes the screen |
 | Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer) |
 | Bar graph | on / off (default off): see Bar graph above |
+| Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
 | Speed | low / mid / high: a reading every ~246 / 123 / 61 ms for DC volts, DC current, ohms and temperature (low is the quietest; even low is faster than stock's fastest). AC, continuity, diode, capacitance and frequency keep their own rates |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
@@ -335,8 +336,8 @@ line between: display, measuring, sound, system.
 | Click length | 10 – 80 ms: the key click (default 30 ms) |
 | Baud | 9600 – 115200 |
 | Load defaults | press RIGHT twice |
-| Version, clock, serial number | information only |
-| Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10%. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |
+| Version, model, clock, serial number | information only. The model is read from the meter's factory record (UNKNOWN if it can't be read) |
+| Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10% (Battery gauge above). NONE with the voltage on a meter with no cell. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |
 | Calibration | its status; **RIGHT opens the calibration page**: every factory slot by function and range, with its gain (as % from 1.000), its zero, any user correction on it (U), and BAD if the gain is implausible. ▲/▼ scroll, LEFT or EXIT go back |
 
 ## What the meter remembers

@@ -87,6 +87,9 @@ typedef struct {
     /* Battery voltage in mV, or -1 (B47: PB0 through a 1:2 divider on the
      * XDM1241). NULL: not measured. */
     int       (*battery_mv)(void);
+    /* Model name from the factory record ("XDM1241", "XDM1041"), "" or NULL
+     * if unknown. Only the XDM1241 has a cell (issue #1). */
+    const char *model;
 
     /* SCPI serial port. NULL: no remote control. read returns bytes copied. */
     size_t    (*serial_read)(char *buf, size_t max);

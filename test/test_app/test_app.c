@@ -613,6 +613,7 @@ static void test_menu_information_rows(void)
     char b[24];
     menu_value(&app, MI_VERSION, b, sizeof b);  TEST_ASSERT_EQUAL_STRING(APP_VERSION, b);
     menu_value(&app, MI_SERIAL, b, sizeof b);   TEST_ASSERT_EQUAL_STRING("SIM0001", b);
+    menu_value(&app, MI_MODEL, b, sizeof b);    TEST_ASSERT_EQUAL_STRING("XDM1241", b);
     menu_value(&app, MI_CAL, b, sizeof b);      TEST_ASSERT_EQUAL_STRING("FACTORY >", b);
     menu_value(&app, MI_BATTERY, b, sizeof b);  TEST_ASSERT_EQUAL_STRING("NOT MEASURED", b);
     sim_board_set_battery_mv(3820);
@@ -636,6 +637,75 @@ static void test_menu_information_rows(void)
     TEST_ASSERT_TRUE(app.menu_open);
     app_key(&app, KEY_DOWN);
     TEST_ASSERT_EQUAL_INT(0, app.menu_sel);                       /* wraps to the top */
+}
+
+/* Issue #1: an XDM1041 has no cell, so the gauge sat red at 0%. AUTO hides
+ * it by the factory record's model, or by a reading no cell could give;
+ * ON and OFF override both. */
+static void test_battery_gauge_setting(void)
+{
+    char b[24];
+    sim_board_set_battery_mv(3820);                               /* an XDM1241 with a cell */
+    menu_value(&app, MI_BATT_GAUGE, b, sizeof b); TEST_ASSERT_EQUAL_STRING("AUTO", b);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(50, app.view.battery);
+
+    sim_board_set_model("XDM1041");                               /* issue #1 */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(-1, app.view.battery);
+    menu_value(&app, MI_MODEL, b, sizeof b);    TEST_ASSERT_EQUAL_STRING("XDM1041", b);
+    menu_value(&app, MI_BATTERY, b, sizeof b);  TEST_ASSERT_EQUAL_STRING("NONE  3.82 V", b);
+    sim_board_set_model("XDM2041");
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(-1, app.view.battery);
+
+    sim_board_set_model("");                                      /* unknown: by the reading */
+    menu_value(&app, MI_MODEL, b, sizeof b);    TEST_ASSERT_EQUAL_STRING("UNKNOWN", b);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(50, app.view.battery);
+    sim_board_set_battery_mv(150);                                /* PB0 with no cell behind it */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(-1, app.view.battery);
+    sim_board_set_battery_mv(3100);                               /* a flat cell still shows */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(0, app.view.battery);
+
+    sim_board_set_model("XDM1241");
+    menu_goto(MI_BATT_GAUGE);
+    app_key(&app, KEY_RIGHT);                                     /* ON */
+    menu_value(&app, MI_BATT_GAUGE, b, sizeof b); TEST_ASSERT_EQUAL_STRING("ON", b);
+    sim_board_set_battery_mv(150);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(0, app.view.battery);                   /* forced on */
+    app_key(&app, KEY_RIGHT);                                     /* OFF */
+    menu_value(&app, MI_BATT_GAUGE, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    sim_board_set_battery_mv(4000);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_INT(-1, app.view.battery);                  /* forced off */
+    sim_board_set_battery_mv(-1);
+    app_key(&app, KEY_RIGHT);                                     /* wraps to AUTO */
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_AUTO, app.batt_gauge);
+    app_key(&app, KEY_LEFT);                                      /* and back to OFF */
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_OFF, app.batt_gauge);
+
+    /* It is a setting: kept across a power cycle, and an older record
+     * (45 bytes) leaves it at AUTO. */
+    app_key(&app, KEY_UTILITY);
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_OFF, app.batt_gauge);
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());                      /* loads the saved OFF */
+    fresh.batt_gauge = APP_GAUGE_AUTO;
+    settings_apply(&fresh, rec, 45, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_AUTO, fresh.batt_gauge);
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_OFF, fresh.batt_gauge);
+    rec[45] = 7;                                                  /* out of range: ignored */
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(APP_GAUGE_OFF, fresh.batt_gauge);
 }
 
 static void test_baud_from_menu(void)
@@ -710,7 +780,7 @@ static void test_new_preferences_persist_and_old_records_load(void)
 
     uint8_t rec[SETTINGS_MAX_LEN];
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_EQUAL_size_t(45, n);
+    TEST_ASSERT_EQUAL_size_t(46, n);
     app_t fresh;
     app_init(&fresh, sim_board_platform());
     fresh.dim_idx = 0;
@@ -1573,6 +1643,11 @@ static const char *ask(const char *cmd, uint32_t ms)
 static void test_scpi_identity_and_errors(void)
 {
     TEST_ASSERT_EQUAL_STRING("OWON,XDM1241,SIM0001," APP_VERSION, ask("*IDN?", 5));
+    sim_board_set_model("XDM1041");                  /* the record's model, as stock */
+    TEST_ASSERT_EQUAL_STRING("OWON,XDM1041,SIM0001," APP_VERSION, ask("*IDN?", 5));
+    sim_board_set_model("");                         /* unreadable: XDM1241 */
+    TEST_ASSERT_EQUAL_STRING("OWON,XDM1241,SIM0001," APP_VERSION, ask("*IDN?", 5));
+    sim_board_set_model("XDM1241");
     TEST_ASSERT_EQUAL_STRING("0,\"No error\"", ask("SYST:ERR?", 5));
     sim_board_serial_send("BOGUS:CMD");
     TEST_ASSERT_EQUAL_STRING("-113,\"Undefined header\"", ask("SYST:ERR?", 5));
@@ -2318,6 +2393,7 @@ int main(void)
     RUN_TEST(test_menu_threshold_steps_and_snaps);
     RUN_TEST(test_menu_defaults_need_two_presses);
     RUN_TEST(test_menu_information_rows);
+    RUN_TEST(test_battery_gauge_setting);
     RUN_TEST(test_baud_from_menu);
     RUN_TEST(test_backlight_dims_and_first_key_only_wakes);
     RUN_TEST(test_graph_softkeys);

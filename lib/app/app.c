@@ -125,6 +125,7 @@ static void prefs_defaults(app_t *a)
     a->span_idx = 0;
     a->rec_int_idx = 2;                 /* 1 s */
     a->rec_manual = false;
+    a->batt_gauge = APP_GAUGE_AUTO;     /* issue #1 */
     a->rec_cursor = -1;
     a->rec_step = 1;
 }
@@ -1227,11 +1228,28 @@ int app_battery_pct(int mv)
     return 100;
 }
 
+bool app_battery_none(const app_t *a, int mv)
+{
+    const char *m = a->p->model;
+    if (m && m[0] && strncmp(m, "XDM1241", 7) != 0) return true;   /* XDM1041, XDM2041 */
+    return mv >= 0 && mv < APP_BATT_NONE_MV;
+}
+
+/* The gauge in the top bar: hidden with no reading, with the setting OFF,
+ * or (AUTO) on a meter without a cell, where it would sit red at 0%. */
+static int gauge_pct(const app_t *a)
+{
+    int mv = a->p->battery_mv ? a->p->battery_mv() : -1;
+    if (mv < 0 || a->batt_gauge == APP_GAUGE_OFF) return -1;
+    if (a->batt_gauge == APP_GAUGE_AUTO && app_battery_none(a, mv)) return -1;
+    return app_battery_pct(mv);
+}
+
 void app_build_view(app_t *a)
 {
     app_view_t *v = &a->view;
     memset(v, 0, sizeof *v);
-    v->battery = (int8_t)app_battery_pct(a->p->battery_mv ? a->p->battery_mv() : -1);
+    v->battery = (int8_t)gauge_pct(a);
     ui_set_battery(v->battery);           /* in the view, so a change redraws */
     int r = a->range[a->fn];
     double d = displayed(a);

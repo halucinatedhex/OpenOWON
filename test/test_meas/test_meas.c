@@ -150,6 +150,35 @@ static void test_cal_real_xdm2041_record(void)
     TEST_ASSERT_EQUAL_INT32(-200598, c.zero[MEAS_DCV][0]);
     TEST_ASSERT_EQUAL_INT32(1701, c.cj_g);
     TEST_ASSERT_EQUAL_MEMORY("XDM2041", rec, 7);
+    /* Its model is only at +0x50 (+0x3C is blank): the field we read first. */
+    char model[MEAS_REC_MODEL_LEN];
+    TEST_ASSERT_EQUAL_size_t(7, meas_record_model(rec, MEAS_CAL_RECORD_LEN, model, sizeof model));
+    TEST_ASSERT_EQUAL_STRING("XDM2041", model);
+}
+
+/* Issue #1: the model name, laid out as on our XDM1241's record (both
+ * fields filled), with +0x3C as the fallback and junk rejected. */
+static void test_record_model(void)
+{
+    uint8_t rec[MEAS_CAL_RECORD_LEN];
+    char m[MEAS_REC_MODEL_LEN];
+    memset(rec, 0, sizeof rec);
+    memcpy(rec, "XDM2041", 7);                        /* +0x00: not the model */
+    memcpy(rec + 0x3C, "XDM1241", 7);
+    memcpy(rec + 0x50, "XDM1241", 7);
+    TEST_ASSERT_EQUAL_size_t(7, meas_record_model(rec, sizeof rec, m, sizeof m));
+    TEST_ASSERT_EQUAL_STRING("XDM1241", m);
+    memset(rec + 0x50, 0, 20);                        /* only +0x3C left */
+    memcpy(rec + 0x3C, "XDM1041", 7);
+    TEST_ASSERT_EQUAL_size_t(7, meas_record_model(rec, sizeof rec, m, sizeof m));
+    TEST_ASSERT_EQUAL_STRING("XDM1041", m);
+    memset(rec, 0xFF, sizeof rec);                    /* blank flash */
+    TEST_ASSERT_EQUAL_size_t(0, meas_record_model(rec, sizeof rec, m, sizeof m));
+    TEST_ASSERT_EQUAL_STRING("", m);
+    memset(rec + 0x50, 'X', 20);                      /* no terminator */
+    memset(rec + 0x3C, 0, 20);
+    TEST_ASSERT_EQUAL_size_t(0, meas_record_model(rec, sizeof rec, m, sizeof m));
+    TEST_ASSERT_EQUAL_size_t(0, meas_record_model(rec, 0x60, m, sizeof m));   /* short */
 }
 
 static void test_cal_validate(void)
@@ -373,6 +402,7 @@ int main(void)
     RUN_TEST(test_ac_and_ohm_tables_match_image);
     RUN_TEST(test_dbm_rref_matches_image);
     RUN_TEST(test_cal_parse_offsets);
+    RUN_TEST(test_record_model);
     RUN_TEST(test_cal_validate);
     RUN_TEST(test_cal_clamps);
     RUN_TEST(test_dcv);

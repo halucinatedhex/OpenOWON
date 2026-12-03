@@ -837,6 +837,7 @@ static const store_io_t log_io = {
 
 static meas_cal_t cal;
 static int        cal_bad = -1;                /* -1 until hal_load_calibration */
+static char       model[MEAS_REC_MODEL_LEN];   /* "" until hal_load_calibration */
 static int        cal_status(void) { return cal_bad; }
 static rgb565_t   band[SCR_W * 20];
 
@@ -844,6 +845,7 @@ int hal_load_calibration(void)
 {
     meas_cal_t c;
     meas_cal_parse(&c, (const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN);
+    meas_record_model((const uint8_t *)FACTORY_RECORD_ADDR, MEAS_CAL_RECORD_LEN, model, sizeof model);
     int bad = meas_cal_validate(&c);
     if (bad == 0) cal = c;
     else meas_cal_defaults(&cal);
@@ -896,6 +898,7 @@ static const platform_t platform = {
     .cal = &cal,
     .cal_status = cal_status,
     .battery_mv = battery_mv,                  /* B47: PB0; -1 unless HAL_BATTERY_ENABLED */
+    .model = model,
 #if HAL_STORE_ENABLED
     .store = &store_io,
     .ucal_flash = &ucal_io,

@@ -142,6 +142,7 @@ typedef struct app {
     bool      hold;
     bool      autohold;               /* preference: auto-hold on (B15) */
     bool      bargraph;               /* preference: bar graph under the reading (B37) */
+    uint8_t   batt_gauge;             /* preference: APP_GAUGE_AUTO / _ON / _OFF (issue #1) */
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
     int       ah_range;
@@ -278,6 +279,18 @@ bool app_cal_row(const app_t *a, int i, meas_fn_t *fn, int *range,
 bool app_fn_avail(const app_t *a, meas_fn_t fn);
 void app_build_view(app_t *a);
 int  app_battery_pct(int mv);     /* B47: 0-100 from the cell's mV, -1 if unknown */
+/* Issue #1: meters without a cell. The battery gauge setting: */
+#define APP_GAUGE_AUTO  0         /* shown unless the meter has no cell */
+#define APP_GAUGE_ON    1
+#define APP_GAUGE_OFF   2
+#define APP_NGAUGE      3
+/* Below this the meter can't be running on a Li-ion cell (protection cuts
+ * it off well above), so it runs from USB with none fitted. */
+#define APP_BATT_NONE_MV 2800
+/* True when the meter has no cell: its factory record names a model other
+ * than the XDM1241 (the XDM1041 and XDM2041 have none), or the battery
+ * reads below APP_BATT_NONE_MV. An unknown model goes by the reading. */
+bool app_battery_none(const app_t *a, int mv);
 void app_draw(const app_t *a, fb_t *f);    /* draw the view into any window */
 void app_render(app_t *a);                 /* draw + push changed bands to the panel */
 

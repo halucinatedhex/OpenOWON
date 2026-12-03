@@ -96,7 +96,11 @@ static void h_idn(scpi_t *s, const scpi_call_t *c)
     need_query(s, c, true);
     if (!c->query) return;
     app_t *a = APP(s);
-    scpi_replyf(s, "OWON,XDM1241,%s,%s", a->p->serial_number ? a->p->serial_number : "0", APP_VERSION);
+    /* The model from the factory record, as stock reports it (an XDM1041
+     * says XDM1041); XDM1241 if it couldn't be read. Tools recognise our
+     * firmware by "OpenOWON" in the version field, not by the model. */
+    const char *m = a->p->model && a->p->model[0] ? a->p->model : "XDM1241";
+    scpi_replyf(s, "OWON,%s,%s,%s", m, a->p->serial_number ? a->p->serial_number : "0", APP_VERSION);
 }
 
 static void h_rst(scpi_t *s, const scpi_call_t *c) { (void)c; app_reset_defaults(APP(s)); }

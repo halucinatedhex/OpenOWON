@@ -57,6 +57,20 @@ typedef struct {
 #define MEAS_CAL_ZERO_OFF     0x3B0u
 #define MEAS_CAL_CJG_OFF      0x56Cu
 
+/* The model name stock shows (System page, *IDN?) is in the same record,
+ * not in the firmware, NUL-terminated in 20-byte fields: +0x50 holds it in
+ * every record seen ("XDM1241" on ours and a second XDM1241's, "XDM2041" in
+ * test/data's), +0x3C repeats it on the XDM1241s and is blank on the
+ * XDM2041. +0x00 says "XDM2041" on all three: not the model. */
+#define MEAS_REC_MODEL_OFF    0x50u
+#define MEAS_REC_MODEL2_OFF   0x3Cu
+#define MEAS_REC_MODEL_LEN    20u
+
+/* Copy the model name to out (cap >= MEAS_REC_MODEL_LEN): +0x50, else
+ * +0x3C. Returns its length, or 0 with out = "" if neither field is a
+ * printable NUL-terminated string (a blank or foreign record). */
+size_t meas_record_model(const uint8_t *rec, size_t len, char *out, size_t cap);
+
 /* Unity gain, zero offset, default G. For running without a real record. */
 void meas_cal_defaults(meas_cal_t *cal);
 

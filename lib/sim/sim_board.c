@@ -74,6 +74,7 @@ static int       battery = -1;               /* mV; -1 = the stock board, no sen
 static uint32_t  baud;
 static int       b_cal_status(void) { return 0; }
 static int       b_battery(void) { return battery; }
+static char      model[20] = "XDM1241";
 static void      b_baud(uint32_t b) { baud = b; }
 
 static app_key_t b_key(void)
@@ -119,6 +120,7 @@ static const platform_t board = {
     .cal = &cal,
     .cal_status = b_cal_status,
     .battery_mv = b_battery,
+    .model = model,
     .store = &sim_flash_io,
     .log_flash = &sim_flash_io,
     .ucal_flash = &sim_flash_io,
@@ -155,6 +157,7 @@ void sim_board_init(const meas_cal_t *c)
     sim_board_clock_reset();
     sim_flash_reset();
     battery = -1;
+    sim_board_set_model("XDM1241");
     rx_len = rx_pos = tx_len = 0;
     now_ms = 0;
     kq_head = kq_tail = 0;
@@ -198,4 +201,10 @@ uint8_t  sim_board_tone_level(void) { return tone_level; }
 uint8_t  sim_board_backlight(void) { return backlight; }
 
 void     sim_board_set_battery_mv(int mv) { battery = mv; }
+void     sim_board_set_model(const char *m)
+{
+    size_t i = 0;
+    for (; m && m[i] && i < sizeof model - 1; i++) model[i] = m[i];
+    model[i] = 0;
+}
 uint32_t sim_board_baud(void) { return baud; }

@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 #define SETTINGS_VERSION        1
-#define SETTINGS_MAX_LEN      112    /* = STORE_MAX_PAYLOAD; 42 used (2026-11-11) */
+#define SETTINGS_MAX_LEN      112    /* = STORE_MAX_PAYLOAD; 46 used (2026-12-03) */
 #define SETTINGS_SAVE_DELAY_MS 3000u
 
 struct app;   /* app_t */

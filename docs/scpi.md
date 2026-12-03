@@ -24,7 +24,7 @@ Queries only, over the meter's own USB serial (CH340, 115200 8N1):
 
 | Sent | Stock replied | Ours |
 | --- | --- | --- |
-| `*IDN?` | `OWON,XDM1241,12345678,V4.3.0,3` (the last field is probably the hardware revision) | `OWON,XDM1241,<serial>,<version>` |
+| `*IDN?` | `OWON,XDM1241,12345678,V4.3.0,3` (the last field is probably the hardware revision) | `OWON,<model>,<serial>,<version>` |
 | `FUNC?` | `"VOLT"` | same |
 | `MEAS?`, `MEAS1?` | `-6.511538E-05` | same format |
 | `MEAS2?` | `NONe` | same |
@@ -126,7 +126,7 @@ continuity/diode swap. Ours answers `"CONT"` in continuity and `"DIOD"` in diode
 
 | Command | Notes |
 | --- | --- |
-| `*IDN?` | `OWON,XDM1241,<serial>,<firmware>` |
+| `*IDN?` | `OWON,<model>,<serial>,<firmware>`. The model is the factory record's, as stock reports it (`XDM1241`, `XDM1041`); `XDM1241` if it can't be read. Our firmware is told apart by `OpenOWON` in the last field |
 | `*RST`, `*CLS`, `SYST:ERR?` | standard; error queue of 8 |
 | `MEAS?` / `MEAS1?` / `MEAS2?` | primary / secondary; no reading yet → `9.91E+37` |
 | `FUNC2 POWer`, `MEAS:POWer?`, `MEAS:ENERgy?`, `MEAS:CHARge?`, `MEAS:ENERgy:TIME?`, `CALC:ENERgy:CLEar` | ours (B21): power on DC current. `FUNC2?` answers `POW`; `MEAS?` gives `amps,volts`; the queries answer W, Wh, Ah and seconds as `%E` (`9.91E+37` until there's a pair), signed. `-221` outside power mode, and for `FUNC2 POW` where the board can't alternate volts and current or the function isn't DC current |

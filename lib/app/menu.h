@@ -8,7 +8,8 @@
  * The items follow stock's System and Beeper menus (menu tree, RAM
  * 0x20000390: Backlight, Default, Version, Serial Num, Baud, Beeper,
  * Threshold, Speed) plus ours: diode threshold, auto-hold, dim timeout, temperature
- * unit, dBm reference, theme, calibration status and battery.
+ * unit, dBm reference, theme, battery gauge, model, calibration status and
+ * battery.
  */
 #ifndef APP_MENU_H
 #define APP_MENU_H
@@ -25,6 +26,7 @@ typedef enum {
     MI_DIM,
     MI_THEME,
     MI_BARGRAPH,
+    MI_BATT_GAUGE,      /* issue #1: AUTO hides it on a meter with no cell */
     /* measuring */
     MI_SPEED,
     MI_THRESHOLD,
@@ -48,6 +50,7 @@ typedef enum {
     MI_TERMINAL,
     MI_DEFAULTS,        /* action: press RIGHT twice */
     MI_VERSION,         /* read-only from here on */
+    MI_MODEL,           /* from the factory record */
     MI_CLOCK,           /* B33: set over SCPI (SYST:DATE, SYST:TIME) */
     MI_SERIAL,
     MI_CAL,

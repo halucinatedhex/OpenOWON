@@ -10,7 +10,7 @@ to open the case.
 | Meter | Hardware | Status |
 | --- | --- | --- |
 | OWON XDM1241 | digital board `XDM1041_dig_v1.7`, GD32F303, stock V4.x | **Supported**: developed and tested on this meter |
-| OWON XDM1041 | the same digital board, mains-powered | Expected to work; not yet tested |
+| OWON XDM1041 | the same digital board, mains-powered | **Reported working** by an owner (0.1.0 over stock V4.2, 2026-12-03: DC volts against a calibrator, resistance, graphs). Not tested by us |
 | XDM1041 / XDM1241, older boards | STM32F103, stock v2.x | Not supported yet: untested (stock v2.1.2 drives the same pins, [firmware-versions](docs/firmware-versions.md)) |
 | OWON XDM2041 | same front-end chip, different board | Not supported yet |
 
