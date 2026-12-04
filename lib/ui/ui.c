@@ -170,7 +170,8 @@ int fb_text_missing(const char *s, int scale)
  * this is how they are drawn. Each run of letters and digits that is all
  * capitals and two letters or more becomes Title Case, unless it is an
  * acronym or a function name stock shows in capitals. Mixed-case words
- * ("dBm", "mV", sentences written in sentence case) are left alone. */
+ * ("dBm", "mV", sentences written in sentence case) and words with a digit
+ * (model numbers: "XDM1041", issue #4) are left alone. */
 static bool title_case_on;
 void ui_set_title_case(bool on) { title_case_on = on; }
 
@@ -184,14 +185,15 @@ static const char *title_case(const char *s, char *buf, size_t cap)
     size_t n = 0;
     while (*s && n + 1 < cap) {
         const char *e = s;
-        int letters = 0, upper = 1;
+        int letters = 0, upper = 1, digits = 0;
         while ((*e >= 'A' && *e <= 'Z') || (*e >= 'a' && *e <= 'z') || (*e >= '0' && *e <= '9')) {
             if (*e >= 'a' && *e <= 'z') upper = 0;
+            if (*e >= '0' && *e <= '9') digits = 1;
             if ((*e >= 'A' && *e <= 'Z') || (*e >= 'a' && *e <= 'z')) letters++;
             e++;
         }
         if (e == s) { buf[n++] = *s++; continue; }
-        bool keep = !upper || letters < 2;
+        bool keep = !upper || letters < 2 || digits;   /* digits: XDM1041, PT100 */
         for (int i = 0; !keep && keep_caps[i]; i++)
             keep = strlen(keep_caps[i]) == (size_t)(e - s) && !strncmp(s, keep_caps[i], (size_t)(e - s));
         bool first = true;

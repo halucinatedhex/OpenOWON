@@ -1,155 +1,149 @@
 # Installing OpenOWON
 
-OpenOWON installs over the meter's USB serial port, through OWON's own
-bootloader: the same path OWON uses for its updates. No opening the case,
-no debug probe.
+OpenOWON installs over the meter's USB port, through OWON's own
+bootloader (the same route OWON's updates take). There are two ways to do
+it:
 
-> **Installing replaces your OWON firmware, but there is a way back.**
->
-> The bootloader erases the whole application before writing a new one,
-> and you can't back the stock firmware up first: the chip is
-> **readout-protected** (below). OWON doesn't publish its V4.x firmware
-> and declined to send it when asked (2026-11).
->
-> Another owner posted stock **V4.9.1**, which is in `firmware/`. We put it
-> back on our XDM1241 with the installer on 2026-11-29 and it works:
-> display, keys and readings normal, calibration untouched
-> ([below](#installing-owons-firmware-stock-v491)). That is one meter and
-> one board revision (`XDM1041_dig_v1.7`, GD32F303); it is not OWON's
-> word, and it may not be the version your meter shipped with.
->
-> **Your calibration is kept.** It lives in its own flash page, which the
-> installer never writes, and OpenOWON reads it, never changes it.
+- **[The installer app](#the-installer-app)** for Windows, macOS and Linux.
+  Most people should use this.
+- **[The command line](#command-line)**, for developers and your own
+  builds.
 
-## Why there is no backup: readout protection
+Both run the same checks and never write your calibration.
 
-The meter's GD32F303 has readout protection switched on from the factory.
-A debug probe can identify the chip, but it can't read the flash, so the
-stock firmware can't be copied off the meter. The protection can be
-cleared, but **clearing it erases the whole chip, bootloader included**,
-and the bootloader is what makes serial updates (and recovery) possible.
-Never clear it. Details: [`readout-protection.md`](readout-protection.md).
+## Before you start
 
-What *can* be read safely, over serial, is the **factory calibration
-record**, and the installer insists you save it first.
+- **Your calibration is safe.** It is stored separately from the firmware;
+  installing never writes it, and OpenOWON only reads it.
+- **Keep a copy of OWON's firmware.** The meter's own copy can't be backed
+  up (the chip is read-protected), and OWON doesn't publish its firmware.
+  Download stock V4.9.1,
+  [`XDM1041_OS_V4.9.1_20260111.bin`](https://github.com/halucinatedhex/OpenOWON/raw/main/firmware/XDM1041_OS_V4.9.1_20260111.bin),
+  and keep it: it's your way back to stock. (It is also on
+  [archive.org](https://archive.org/details/xdm-1041-os-v-4.9.1-20260111).)
+- **Every install clears OpenOWON's settings and recordings.** Download any
+  recordings you want to keep first.
 
-## What you need
+## The installer app
 
-1. **The meter's USB cable and a computer with Python 3 and pyserial**
-   (`python3 -m pip install pyserial`). macOS, Linux and Windows all work:
-   no OWON software is needed. The port is `/dev/cu.usbserial-XXXX` on a
-   Mac, usually `/dev/ttyUSB0` on Linux (check `ls /dev/ttyUSB* /dev/ttyACM*`
-   with the meter plugged in), `COMx` on Windows.
-2. **The firmware image**: `OpenOWON-<version>-xdm1241.bin` from
-   [Releases](https://github.com/halucinatedhex/OpenOWON/releases) (check it
-   against `SHA256SUMS`), or build it:
-   `pio run -e xdm1241-ui` → `.pio/build/xdm1241-ui/firmware.bin`.
+![The OpenOWON installer app](screens/installer-app.png)
 
-## First install
+### Download
 
-1. **Save your calibration record** (read-only; writes
-   `backups/serial-<date>/`):
-   ```sh
-   scripts/serial-dump.py /dev/cu.usbserial-XXXX
-   ```
-   Keep that folder somewhere safe.
-2. **Install**, naming stock V4.9.1 as your way back:
-   ```sh
-   scripts/serial-update.py /dev/cu.usbserial-XXXX firmware.bin \
-       --stock firmware/XDM1041_OS_V4.9.1_20260111.bin
-   ```
-   It checks both images and asks you to type `INSTALL`. (Without a stock
-   image, `--no-way-back` also works: it insists on your saved calibration
-   and asks you to type `NO WAY BACK`.)
-3. **Switch the meter off before you start**, and switch it on when it
-   says **"Switch the meter ON now"**. The bootloader only listens for a
-   moment after power-on. Stock ignores the call (V4.9.1 sends nothing
-   back), and the installer ignores anything a running firmware says in
-   words. If it stops at "no acknowledgement to the area byte", the
-   bootloader answered and then went quiet, most likely because the meter
-   was switched off again (seen once, 2026-11-29): switch off and run it
-   again. A normal area acknowledgement takes about 2.5 s: that is the
-   erase.
-4. It writes the image in 10 KB packs, each acknowledged by the meter (about
-   20 s in all), then starts OpenOWON.
+Get the file for your computer from [Releases](https://github.com/halucinatedhex/OpenOWON/releases).
 
-If you have OWON's own update file for your meter, you can pass that to
-`--stock` instead, and keep it.
+| System | File | Opening it the first time |
+| --- | --- | --- |
+| Windows | `OpenOWON-Installer-<version>-windows.exe` | Windows may warn about an unknown publisher: click **More info**, then **Run anyway** |
+| macOS (Apple Silicon) | `OpenOWON-Installer-<version>-macos.zip`: unzip, then open the app | macOS blocks it the first time: open **System Settings → Privacy & Security** and click **Open Anyway** |
+| Linux (x86-64) | `OpenOWON-Installer-<version>-linux.tar.gz`: extract and run | add yourself to the `dialout` group first (see [Troubleshooting](#troubleshooting)) |
 
-## Updating
+On an Intel Mac, or anywhere else with Python 3, you can run the app from
+source: see [Command line](#command-line).
 
-With OpenOWON running, no power cycle is needed:
+### First install
+
+Your meter is running OWON's firmware.
+
+1. Connect the meter and switch it on.
+2. Choose the meter's **Port** (marked "meter?") and press **Check meter**.
+   It should say *stock firmware*.
+3. Press **Back up**. This saves your calibration to
+   `Documents/OpenOWON backups`. The app won't install without a backup.
+4. Under **Stock image**, press **Choose…** and select the V4.9.1 file.
+5. Press **Install** and type `INSTALL`.
+6. When the app says **Switch the meter OFF, then ON again**, do it. The
+   bootloader only listens briefly after power-on.
+
+Installing takes about 20 seconds, then OpenOWON starts.
+
+### Updating
+
+Your meter is running OpenOWON. Press **Install** and type `INSTALL`. The
+app restarts the meter into the bootloader itself; you don't need to
+switch it off.
+
+### Going back to stock
+
+Choose the stock image as above, then press **Restore stock**.
+
+## Troubleshooting
+
+**The install stopped partway.** Nothing is lost: the bootloader is never
+changed and runs every time the meter is switched on. Switch the meter
+off, start the same step again, and switch it on when asked. This also
+works if the meter shows nothing at all.
+
+**The meter doesn't answer.** Check the port, that the meter is on, and
+that its baud rate is 115200 (Utility menu). Close any other program using
+the port.
+
+**Linux: permission denied on the port.** Add yourself to the serial
+group, then log out and back in:
 
 ```sh
-scripts/serial-update.py /dev/cu.usbserial-XXXX firmware.bin --stock-gone --reset
+sudo usermod -aG dialout $USER     # Debian, Ubuntu, Fedora; on Arch the group is uucp
 ```
 
-The installer asks the meter `*IDN?`; only if OpenOWON answers does it
-reset the meter into the bootloader and install. If anything else answers
-(or nothing), it stops without writing. Every update rewrites the whole
-application area, so **settings and recordings are cleared** by an update.
+**macOS: the app shows a blank window** (running from source). Your Python
+uses Apple's old Tk. Use the release app, or a Python from python.org or
+Homebrew (`brew install python-tk`).
 
-## Installing OWON's firmware (stock V4.9.1)
+## Command line
 
-The same script installs OWON's own firmware, back over OpenOWON or on a
-stock meter, without OWON's Windows tool:
+The installer is also a set of Python scripts in this repository, which is
+what the app runs. You need Python 3 and pyserial:
 
 ```sh
 git clone https://github.com/halucinatedhex/OpenOWON && cd OpenOWON
 python3 -m pip install pyserial
-scripts/serial-update.py /dev/ttyUSB0 firmware/XDM1041_OS_V4.9.1_20260111.bin --restore
 ```
 
-Switch the meter off first, type `INSTALL`, then switch it on when it
-asks. Coming
-from OpenOWON, add `--reset` and no power cycle is needed. The same
-rules hold as for OpenOWON: area 5 (the application) only, never area 2
-(calibration, the area behind the corrupted calibration in thread #194);
-the image is checked before anything is sent; every 10 KB pack is
-acknowledged; the bootloader is untouched, so a failed transfer can be
-run again. Your model name, serial number and calibration live in the
-factory record, which this never writes.
+The port is `/dev/cu.usbserial-XXXX` on macOS, usually `/dev/ttyUSB0` on
+Linux, and `COMx` on Windows. The firmware is the release's
+`OpenOWON-<version>-xdm1241.bin`, or your own build
+(`.pio/build/xdm1241-ui/firmware.bin`).
 
-**Tested on 2026-11-29** on our XDM1241 (`XDM1041_dig_v1.7`, GD32F303),
-from OpenOWON with `--restore --reset`: all 17 packs acknowledged, stock
-V4.9.1 started, display, keys and readings normal. The meter reports
-`V4.3.0` over SCPI and on screen, because the model and version shown come
-from the factory record, not the firmware file. The factory record
-(calibration included) read back byte-identical to a dump taken under the
-original stock firmware three weeks earlier. From a stock meter the
-bootloader steps are the same; only the power cycle differs. Other boards
-and versions: please report back. The languages each stock version offers
-are in `firmware-versions.md`.
+**The app, from source:**
 
-Back to OpenOWON from stock: the first-install command above, with the
-meter off until it asks (stock can't be reset into the bootloader over
-serial). **Round trip done on our meter on 2026-11-29**: OpenOWON → stock
-V4.9.1 → OpenOWON 0.1.0 (the release `.bin`, with `--stock` naming V4.9.1).
+```sh
+python3 scripts/openowon-installer.py
+```
 
-Never install V2.1.2 on a GD32 board: the script refuses it.
+**First install** (switch the meter off first, and on when asked):
 
-## If something goes wrong
+```sh
+scripts/serial-dump.py PORT        # back up your calibration to backups/
+scripts/serial-update.py PORT firmware.bin --stock firmware/XDM1041_OS_V4.9.1_20260111.bin
+```
 
-The bootloader is never touched, and it runs first at every power-on. So
-whatever state the application is in (half written, crashing), switching
-the meter on while the installer is calling gets you back into the
-bootloader. Run the installer again.
+**Update** (no power cycle):
 
-## What the installer checks, and what it never does
+```sh
+scripts/serial-update.py PORT firmware.bin --stock-gone --reset
+```
+
+**Back to stock** (`--reset` when coming from OpenOWON; from a stock meter,
+power-cycle when asked):
+
+```sh
+scripts/serial-update.py PORT firmware/XDM1041_OS_V4.9.1_20260111.bin --restore --reset
+```
+
+Each command checks the image and asks you to type `INSTALL`. Add
+`--check` to see what it would do without touching the meter.
+
+## What the installer checks
 
 | | |
 | --- | --- |
-| Writes calibration (bootloader area 2) | **never**: there is no option for it, and the code refuses any area but 5 |
-| Image linked for the app slot | stack pointer in RAM; reset and exception vectors inside the image at 0x08002800 |
-| Size | OpenOWON must end before 0x08030000, where its own data log starts; a stock image (`--restore`) before 0x0803D800, stock's own records |
-| Known-wrong images | refused by hash (stock V2.1.2, built for the older board) |
-| First install without OWON's file | `--no-way-back`, a saved calibration record, and the phrase typed |
-| Updates | the meter must answer as OpenOWON before anything is written |
-| You are there | needs a terminal and the phrase typed (or `--confirm` with it) |
-| Every step | acknowledged by the meter within 10–30 s, or it stops |
+| Calibration | never written: the installer can only send the application area (bootloader area 5), never area 2 |
+| The image | must be built for the application slot (0x08002800) and fit before the data storage; known-wrong images (stock V2.1.2, for the older board) are refused |
+| First install over stock | needs a stock image for the way back and a calibration backup |
+| Updates | the meter must identify as OpenOWON first |
+| Confirmation | nothing is written until you type `INSTALL` |
+| Every step | acknowledged by the meter, or the installer stops |
 
-Check what it would do without touching the meter: add `--check`.
-
-The bootloader protocol, from OWON's updater as captured by Petteri
-Aimonen, is in [`community-research.md`](community-research.md); what the
-bootloader erases is in [`bootloader.md`](bootloader.md).
+How the bootloader protocol was worked out: [community-research.md](community-research.md).
+Why the stock firmware can't be read off the meter:
+[readout-protection.md](readout-protection.md).

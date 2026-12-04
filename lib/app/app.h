@@ -60,7 +60,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.1.1"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.1.2"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD } app_screen_t;

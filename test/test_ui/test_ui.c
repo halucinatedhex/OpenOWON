@@ -75,6 +75,16 @@ static void test_title_case_labels(void)
     TEST_ASSERT_EQUAL_INT(fb_text_w("PT100 Leads", 2), fb_text_w("PT100 LEADS", 2));
     TEST_ASSERT_EQUAL_INT(fb_text_w("A-Hold", 2), fb_text_w("A-HOLD", 2));
     TEST_ASSERT_EQUAL_INT(fb_text_w("k\xCE\xA9", 2), fb_text_w("kOhm", 2));   /* units still map */
+    /* Words with a digit are model numbers and versions: kept (issue #4,
+     * "Xdm1041" on the Model row). Width is per glyph, so compare with the
+     * transform off. */
+    ui_set_title_case(false);
+    int caps = fb_text_w("XDM1041", 2), caps2 = fb_text_w("XDM1241-OPEN", 2);
+    int open_caps = fb_text_w("OPEN", 2);
+    ui_set_title_case(true);
+    TEST_ASSERT_EQUAL_INT(caps, fb_text_w("XDM1041", 2));
+    TEST_ASSERT_EQUAL_INT(caps2 - open_caps + fb_text_w("Open", 2),   /* the word after the dash still changes */
+                          fb_text_w("XDM1241-OPEN", 2));
     ui_set_title_case(false);
     TEST_ASSERT_TRUE(fb_text_w("AUTO", 2) > fb_text_w("Auto", 2));
 }

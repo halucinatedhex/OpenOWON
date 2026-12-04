@@ -62,7 +62,13 @@ bool sim_board_serial_take(char *line, size_t cap)
 }
 
 static uint32_t  b_millis(void) { return now_ms; }
-static void      b_beep(bool on) { if (on && !beeping) beep_onsets++; beeping = on; }
+static uint32_t  beep_edge_at;               /* when the beeper last switched */
+static void      b_beep(bool on)
+{
+    if (on && !beeping) beep_onsets++;
+    if (on != beeping) beep_edge_at = now_ms;
+    beeping = on;
+}
 static void      b_tone(uint16_t hz, uint8_t level)
 {
     b_beep(level > 0);
@@ -102,13 +108,38 @@ static bool vi_off;
 static bool b_vi_avail(int ir, int vr) { return !vi_off && (vi_hook ? vi_hook(ir, vr) : true); }
 void sim_board_set_vi_avail(bool (*f)(int, int), bool off) { vi_hook = f; vi_off = off; }
 
+/* Panel time: on the meter a full frame takes ~150 ms, during which the app
+ * reads nothing unless it polls between bands. With a cost set, every
+ * panel_bpm bytes onto the bus advance the clock (and the chip) by 1 ms, so
+ * a test sees what a frame holds up. 0 (the default): drawing is free. */
+static unsigned panel_bpm, panel_bytes;
+static void (*tick_hook)(uint32_t now);
+static void tick(void)
+{
+    now_ms++;
+    if (tick_hook) tick_hook(now_ms);
+    sim_hy3131_tick_ms();
+}
+void sim_board_set_tick_hook(void (*f)(uint32_t now)) { tick_hook = f; }
+static void b_lcd_wr(uint8_t v)
+{
+    sim_lcd_io.wr_byte(v);
+    if (panel_bpm && ++panel_bytes >= panel_bpm) {
+        panel_bytes = 0;
+        tick();
+    }
+}
+static void b_lcd_dc(bool d) { sim_lcd_io.dc(d); }
+static lcd_io_t timed_lcd = { .wr_byte = b_lcd_wr, .dc = b_lcd_dc };
+void sim_board_set_panel_cost(unsigned bytes_per_ms) { panel_bpm = bytes_per_ms; panel_bytes = 0; }
+
 static const platform_t board = {
     .range_avail = b_range_avail,
     .fn_avail = b_fn_avail,
     .vi_avail = b_vi_avail,
     .afe_bus = &sim_hy3131_io,
     .afe_configure = sim_hy3131_configure,
-    .lcd = &sim_lcd_io,
+    .lcd = &timed_lcd,
     .millis = b_millis,
     .key_poll = b_key,
     .beep = b_beep,
@@ -140,6 +171,7 @@ void sim_board_reboot(void)
     kq_head = kq_tail = 0;
     beeping = false;
     beep_onsets = 0;
+    beep_edge_at = 0;
     avail_hook = 0;
     vi_hook = 0; vi_off = false;
     tone_hz = 0;
@@ -156,6 +188,10 @@ void sim_board_init(const meas_cal_t *c)
     if (c) cal = *c; else meas_cal_defaults(&cal);
     sim_board_clock_reset();
     sim_flash_reset();
+    timed_lcd.cmd_map = sim_lcd_io.cmd_map;
+    timed_lcd.cmd_map_len = sim_lcd_io.cmd_map_len;
+    panel_bpm = panel_bytes = 0;
+    tick_hook = 0;
     battery = -1;
     sim_board_set_model("XDM1241");
     rx_len = rx_pos = tx_len = 0;
@@ -163,6 +199,7 @@ void sim_board_init(const meas_cal_t *c)
     kq_head = kq_tail = 0;
     beeping = false;
     beep_onsets = 0;
+    beep_edge_at = 0;
     avail_hook = 0;
     vi_hook = 0; vi_off = false;
     tone_hz = 0;
@@ -186,9 +223,9 @@ void sim_board_press(app_key_t k)
 
 void sim_board_run(app_t *a, uint32_t ms)
 {
-    for (uint32_t i = 0; i < ms; i++) {
-        now_ms++;
-        sim_hy3131_tick_ms();
+    uint32_t end = now_ms + ms;          /* drawing may move the clock too */
+    while ((int32_t)(end - now_ms) > 0) {
+        tick();
         app_step(a);
     }
 }
@@ -196,6 +233,7 @@ void sim_board_run(app_t *a, uint32_t ms)
 uint32_t sim_board_millis(void) { return now_ms; }
 bool     sim_board_beeping(void) { return beeping; }
 unsigned sim_board_beeps(void) { return beep_onsets; }
+uint32_t sim_board_beep_edge_at(void) { return beep_edge_at; }
 uint16_t sim_board_tone_hz(void) { return tone_hz; }
 uint8_t  sim_board_tone_level(void) { return tone_level; }
 uint8_t  sim_board_backlight(void) { return backlight; }

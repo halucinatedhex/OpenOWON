@@ -273,7 +273,8 @@ in ~10 s. Both parts are unmeasured electrolytics: accuracy is still open.
 | --- | --- |
 | Session 0 | used every session; boot is "fast" (B39: not yet timed) |
 | T-UI-FONT, T-UI-SPEED, T-UI-FEATURES | not run |
-| T-BEEP-1/2/3 | T-BEEP-3 (continuity latency): owner's check by hand, "working great"; no timed measurement. T-BEEP-1/2 not run |
+| Model row (issue #4) | **done 2026-12-04**: in the STOCK theme (title case) Utility's Model row reads `XDM1241`, not `Xdm1241` (owner) |
+| T-BEEP-1/2/3 | T-BEEP-3 (continuity latency): owner's check by hand, "working great"; no timed measurement. **2026-12-04, after the issue #2 fix** (the beeper acts on samples read between bands of a frame, at every SPEED): owner by hand, "super fast ... in the 10s of ms"; the simulator's worst case is 10 ms. Still no timed measurement. T-BEEP-1/2 not run |
 | T-DCV | **`bench-check.py dcv` run 2026-11-14** (`results/dcv-20261114.md`): short passes; 1.5–30 V agree with a third meter to its resolution (the handheld first used reads ~1% low), within 0.03% of the supply's set points; ranges agree to 0.04%; 500 mV range agrees to the third meter's 1 mV. 50 mV range, 10 MΩ input, step time to do |
 | T-OHM | spot check only: 1.5 kΩ reads 1495.3 / 1497.5 Ω on two ranges |
 | T-CONT, T-DIODE | **done 2026-11-14.** Diodes (`results/diode-ohm-20261114.md`): 1N4148 0.567 V, Schottky 0.15 V, red LED 1.49 V, reversed open. Continuity checked by the owner by hand: threshold and beep working |
@@ -588,3 +589,109 @@ and `lib/datalog` covers the logic; an XDM1041 (mains only) could run it.
 4. The rest of T-ACV / T-FREQ / T-DUAL, the 5 V range, T-CAP-2.
 5. T-SPEED, T-RANGE.
 6. T-DCI, then T-ACI (current last).
+
+## Bench notes moved from the user docs (2026-12-04)
+
+The user guide and install guide were rewritten for newcomers on
+2026-12-04. The measurements and test reports they carried are kept here
+verbatim, so nothing is lost.
+
+### Capacitance (from features.md)
+
+On the real front end, capacitance has all seven ranges: 50 nF, 500 nF,
+5 µF, 50 µF and 500 µF on the chip's counters, and 5 mF and 50 mF by
+charge slope: the meter rests the capacitor, charges it at a constant
+current for 2-3 s, reads it every 246 ms and fits a line to the rise. A
+reading takes about 1.3 s on the counter ranges (longer for large values:
+one charge cycle of a 260 µF part is ~3 s), 3 s on 5 mF and 5.5 s on
+50 mF. Autoranging goes straight to the range a reading says. Large
+capacitors are still slow to arrive, because the hardware is: on the
+500 µF range one charge cycle takes ~21 ms per µF, and a part too big for
+a range gives nothing until a cycle ends. On our meter, from selecting CAP: about
+3-4 s for nF parts (simulator), 12 s for 100 µF and 15 s for 1000 µF
+(stock-like ranging took 14.5 s and 22 s); once on the right range, a new
+reading every ~2 s (100 µF) or ~3 s (1000 µF). UP/DOWN to the right range
+is quicker if you know it. On our meter a
+1000 µF electrolytic reads 1.085 mF, steady to ±0.3% over 17 readings, and
+an 18 mF one 17.64 mF, ±0.45% over 28 readings (drifting up 1% over the
+first minute and a half, as electrolytics do under repeated charging). Checked against
+LCR-measured parts (not precision ones): open leads read about 0, film
+parts from 48 nF to 10 µF read 2-3.5% low, electrolytics up to 264 µF agree
+within their own uncertainty. Stock's factory calibration is used as is;
+if you have better references, user calibration (`CAL:USER`,
+`docs/user-calibration.md`) corrects a range (`docs/afe-table.md`).
+
+### AC volts, current and frequency (from features.md)
+
+Above about 4 kHz the AC front end starts to read low (on this meter
+about −1% at 3 kHz and −12% at 10 kHz). The **5 V range** falls off much
+sooner: about −3% at 1 kHz and −12% at 3 kHz (not understood yet). When
+dual display knows the frequency is above the range's limit, the line
+under the reading adds **> 4 kHz: AC reads low** (or **> 500 Hz** on the
+5 V range).
+
+AC volts (all five ranges, 500 mV to 750 V) and frequency now come from
+the real front end. Checked at 60 Hz with a transformer and resistor
+dividers: every range agrees with its neighbour within 0.25%, and the
+50, 500 and 750 V ranges with the transformer within 0.2%, on stock's
+factory calibration. Frequency read 60 Hz-10 kHz to about 0.01% against
+a signal generator.
+
+AC current, all six ranges on both jacks, is on the real front end too,
+on stock's factory calibration: 500 µA-50 mA within 0.5% of the current
+through a measured resistor (100 Hz and 1 kHz), 500 mA within 0.2% of the
+50 mA range, and the A jack's 5 A and 10 A within 0.5% at 1.8 A (60 Hz).
+
+### Power and energy (from features.md)
+
+**The VΩ lead and the current:** on this meter a voltage above about
+2.15 V on the VΩ jack adds to the current reading (its input protection
+upsets the measurement; nothing extra flows in your circuit). POWER keeps
+that lead on the supply, so on the A jack it subtracts the measured
+amount, about 1.09 mA per volt above 2.15 V; checked at 5 V to within
+0.01 mA. Measured up to 10 V; above that it is extrapolated. In plain DC
+or AC current, **leave the VΩ jack empty**.
+
+**Checked on this meter** (2026-11-16, a 5 V supply into a resistor): on
+the 5 mA range, volts agree with the supply within 0.001% and the current
+holds within 0.002% across each volts reading; watts, Wh and Ah agree
+with V × I and the elapsed time. On the 500 mA range a scope across the
+load showed the current stopping at each relay click, which is why those
+ranges are limited as above. Current accuracy is the DC current
+function's (see above); no separate accuracy figure is claimed.
+
+### Restoring stock V4.9.1 (from install.md)
+
+**Tested on 2026-11-29** on our XDM1241 (`XDM1041_dig_v1.7`, GD32F303),
+from OpenOWON with `--restore --reset`: all 17 packs acknowledged, stock
+V4.9.1 started, display, keys and readings normal. The meter reports
+`V4.3.0` over SCPI and on screen, because the model and version shown come
+from the factory record, not the firmware file. The factory record
+(calibration included) read back byte-identical to a dump taken under the
+original stock firmware three weeks earlier. From a stock meter the
+bootloader steps are the same; only the power cycle differs. Other boards
+and versions: please report back. The languages each stock version offers
+are in `firmware-versions.md`.
+
+Back to OpenOWON from stock: the first-install command above, with the
+meter off until it asks (stock can't be reset into the bootloader over
+serial). **Round trip done on our meter on 2026-11-29**: OpenOWON → stock
+V4.9.1 → OpenOWON 0.1.0 (the release `.bin`, with `--stock` naming V4.9.1).
+
+### Installing from stock (from install.md, first-install step 3)
+
+If it stops at "no acknowledgement to the area byte", the
+   bootloader answered and then went quiet, most likely because the meter
+   was switched off again (seen once, 2026-11-29): switch off and run it
+   again. A normal area acknowledgement takes about 2.5 s: that is the
+   erase.
+
+### The installer app (from install.md)
+
+**Tested** against a simulated bootloader and meters
+(`scripts/test_openowon_installer.py`), and **on our XDM1241 on
+2026-12-04** with the macOS app: choosing the port, Check meter, Back up
+and an update, all working. Not yet tried from the app: a first install
+over stock and Restore stock (the command line has done both, and the app
+runs the same code), and the Windows and Linux builds, which first appear
+with the next release. Please report how it goes.

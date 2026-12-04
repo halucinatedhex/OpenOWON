@@ -1,0 +1,124 @@
+# Builds the installer app (scripts/openowon-installer.py, issue #3) for a
+# release, on Windows, macOS and Linux, and attaches it:
+#
+#   OpenOWON-Installer-<version>-windows.exe
+#   OpenOWON-Installer-<version>-macos.zip      (an .app; Apple Silicon)
+#   OpenOWON-Installer-<version>-linux.tar.gz   (one executable; x86-64)
+#
+# each with a .sha256. Each carries that release's OpenOWON .bin (checked
+# against the release's SHA256SUMS). No OWON firmware is bundled: users
+# choose the stock image themselves.
+#
+# Runs when a release is published, or by hand (Actions -> installer -> Run
+# workflow, giving the tag).
+name: installer
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag, e.g. v0.1.2"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+          - os: ubuntu-22.04        # an older glibc, so it runs on most distributions
+            name: linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tools
+        run: |
+          python -m pip install pyserial pyinstaller
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y xvfb; fi
+
+      - name: The installer's tests, on this system
+        run: |
+          python scripts/test_serial_update.py
+          python scripts/test_serial_dump.py
+          X=""; [ "$RUNNER_OS" = Linux ] && X="xvfb-run -a"   # the prompt's tests need a display
+          $X python scripts/test_openowon_installer.py
+
+      - name: This release's image, checked
+        run: |
+          mkdir bundle
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D bundle \
+            -p "OpenOWON-*-xdm1241.bin" -p SHA256SUMS
+          cd bundle
+          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 -c --ignore-missing SHA256SUMS
+          else sha256sum -c --ignore-missing SHA256SUMS; fi
+          ls OpenOWON-*-xdm1241.bin
+
+      - name: Build
+        run: |
+          VER="${TAG#v}"
+          NAME="OpenOWON-Installer-$VER"
+          BIN=$(ls bundle/OpenOWON-*-xdm1241.bin)
+          SEP=":"; [ "$RUNNER_OS" = Windows ] && SEP=";"
+          MODE="--onefile"; [ "$RUNNER_OS" = macOS ] && MODE="--onedir"   # an .app
+          python -m PyInstaller $MODE --windowed --noconfirm --name "$NAME" \
+            --hidden-import serial.tools.list_ports \
+            --add-data "scripts/serial-update.py${SEP}scripts" \
+            --add-data "scripts/serial-dump.py${SEP}scripts" \
+            --add-data "${BIN}${SEP}." \
+            scripts/openowon-installer.py
+          ls -l dist
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - name: It starts (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then EXE="dist/$NAME.app/Contents/MacOS/$NAME"
+          else EXE="dist/$NAME"; fi
+          OUT=$( (if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$EXE" --smoke; else "$EXE" --smoke; fi) )
+          echo "$OUT"
+          echo "$OUT" | grep -q "installer window ok"
+          echo "$OUT" | grep -q "bundled image: OpenOWON-"
+
+      - name: It starts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "dist\$env:NAME.exe"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--smoke" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "the installer window did not close" }
+          if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
+
+      - name: Package and attach
+        run: |
+          cd dist
+          case "$RUNNER_OS" in
+            Windows) OUT="$NAME-windows.exe"; mv "$NAME.exe" "$OUT" ;;
+            macOS)   OUT="$NAME-macos.zip"; ditto -c -k --keepParent "$NAME.app" "$OUT" ;;
+            Linux)   OUT="$NAME-linux.tar.gz"; tar czf "$OUT" "$NAME" ;;
+          esac
+          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 "$OUT" > "$OUT.sha256"
+          else sha256sum "$OUT" > "$OUT.sha256"; fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber "$OUT" "$OUT.sha256"

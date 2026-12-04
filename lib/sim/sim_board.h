@@ -29,9 +29,16 @@ void sim_board_reboot(void);
 
 void     sim_board_press(app_key_t k);
 void     sim_board_run(app_t *a, uint32_t ms);   /* app_step + chip tick per ms */
+/* Charge drawing to the clock: 1 ms per bytes_per_ms bytes onto the panel
+ * bus (the meter: ~2048, a whole frame in ~150 ms). 0: free (the default). */
+void     sim_board_set_panel_cost(unsigned bytes_per_ms);
+/* Called every simulated ms, mid-frame too, before the chip ticks: a test
+ * changes the world there to have it change while the panel is drawn. */
+void     sim_board_set_tick_hook(void (*f)(uint32_t now));
 uint32_t sim_board_millis(void);
 bool     sim_board_beeping(void);
 unsigned sim_board_beeps(void);     /* times the beeper has switched on */
+uint32_t sim_board_beep_edge_at(void);   /* the clock when it last switched on or off */
 uint16_t sim_board_tone_hz(void);   /* the beeper's last pitch and level (0-100) */
 /* Limit the ranges the board offers, as the meter's HAL does (NULL: all). */
 void     sim_board_set_range_avail(bool (*f)(meas_fn_t fn, int range));

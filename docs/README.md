@@ -4,17 +4,18 @@
 
 | Document | What's in it |
 | --- | --- |
-| [install.md](install.md) | **installing over USB serial**, through OWON's bootloader; why there's very likely no going back |
-| [features.md](features.md) | keys, screens, menus, recording, what the meter remembers |
-| [video-plan.md](video-plan.md) | the highlight reel: beats, captions and the measurement behind each, storyboard, filming; [shot checklist](video/shot-list.md) for the bench session |
+| [install.md](install.md) | installing, updating and going back to stock: the installer app and the command line |
+| [features.md](features.md) | the user guide: keys, screens, menus, recording, what the meter remembers |
+| [comparison.md](comparison.md) | OpenOWON compared with the stock firmware, feature by feature |
 | [scpi.md](scpi.md) | remote-control commands and reply formats |
-| [backlog.md](backlog.md) | what's coming, with feasibility and priority (hardware mods included) |
+| [backlog.md](backlog.md) | what's planned |
 
 ## Developing
 
 | Document | What's in it |
 | --- | --- |
 | [developer-guide.md](developer-guide.md) | **start here**: setup, the build-and-test loop, architecture, adding a feature |
+| [video-plan.md](video-plan.md) | the highlight reel: beats, captions, storyboard; [shot checklist](video/shot-list.md) |
 | [app.md](app.md) | the application's design: pipeline, autoranging, recording, persistence, the simulator |
 | [boot.md](boot.md) | flash map, clock, boot, the HAL and its pin gating, the three target builds |
 | [user-calibration.md](user-calibration.md) | proposal (B31): owner calibration on top of the factory record |

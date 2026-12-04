@@ -4,7 +4,7 @@
 
 send *IDN?
 run 5
-expect reply OWON,XDM1241,SIM0001,OpenOWON-0.1.1
+expect reply OWON,XDM1241,SIM0001,OpenOWON-0.1.2
 
 set dcv 3.3
 run 1000

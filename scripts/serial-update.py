@@ -214,17 +214,22 @@ class Link:
         # our meter (2026-11-29, logged byte by byte; docs/bootloader.md).
         self.erase_seconds = self.clock() - t0
 
-    def install(self, img, packs):
+    def install(self, img, packs, progress=None):
+        """progress(i, n), if given: 0 after the erase, then each pack."""
         self.say("Erasing the application area...")
         self.send_area(AREA_APP)
         self.say(f"  area acknowledged after {self.erase_seconds:.2f} s (the erase)")
         self.port.write(bytes([len(packs)]))
         self.say(f"Writing {len(packs)} packs...")
         self.wait_ack("the pack count", 30.0)
+        if progress:
+            progress(0, len(packs))
         for i, p in enumerate(packs, 1):
             self.port.write(p)
             self.wait_ack(f"pack {i}/{len(packs)}", 10.0)
             self.say(f"  pack {i}/{len(packs)} written")
+            if progress:
+                progress(i, len(packs))
         self.port.write(EXIT)
         self.say("Done: the bootloader is starting the new firmware.")
 

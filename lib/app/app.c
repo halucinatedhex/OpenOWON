@@ -820,6 +820,18 @@ static void settling_sample(app_t *a, const acq_sample_t *s)
     if (nr != r) range_step(a, nr);
 }
 
+/* The continuity beeper follows each sample, not the display rate; also
+ * called on samples read between bands of a frame, so a touch or a lift is
+ * heard within a conversion or two even while the screen is drawn
+ * (issue #2). */
+static void sound_out(app_t *a, uint32_t now);
+static void cont_beeper(app_t *a, const acq_sample_t *s)
+{
+    bool want = a->beeper && a->fn == MEAS_CONT && s->value < a->cont_threshold;
+    if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
+    a->beeping = want;
+}
+
 static void sample(app_t *a, const acq_sample_t *s)
 {
     if (s->settling) { settling_sample(a, s); return; }
@@ -866,11 +878,7 @@ static void sample(app_t *a, const acq_sample_t *s)
     a->tc_emf_mv = s->emf_mv;
     a->rtd_ohm = s->rtd_ohm;
 
-    /* Beeper follows each sample, not the display rate. */
-    bool want = false;
-    if (a->beeper && a->fn == MEAS_CONT) want = s->value < a->cont_threshold;
-    if (want != a->beeping) sound_gate(&a->snd, want, a->p->millis());
-    a->beeping = want;
+    cont_beeper(a, s);
     /* Diode: one short beep when a good junction appears, not a tone for as
      * long as it stays connected. It re-arms once the leads open again. */
     bool junction = a->fn == MEAS_DIODE && !s->overrange &&
@@ -1602,11 +1610,20 @@ void app_render(app_t *a)
         /* At SPEED M and F (B11) too: a reading every 62-125 ms, and a frame
          * takes ~150 ms, so drawing would cap them at ~5 a second (on our
          * meter, 2026-11-16: 5.0/s at both). Queue them; while ranging, one. */
+        /* Continuity at every SPEED (issue #2): the beeper acts on each
+         * sample as it is read, and once the queue is full later samples
+         * still drive it (they are dropped after: the display averages
+         * anyway). */
         bool fast = a->hunting || acq_timing_critical(&a->acq);
+        bool cont = a->fn == MEAS_CONT;
         uint8_t room = fast ? 1 : APP_NPEND;
-        if (b && (fast || a->rec_fast || a->rate) && a->npend < room
-            && acq_poll(&a->acq, p, &a->pend[a->npend]))
-            a->npend++;
+        if (b && (fast || a->rec_fast || a->rate || cont)) {
+            acq_sample_t spare, *s = a->npend < room ? &a->pend[a->npend] : cont ? &spare : 0;
+            if (s && acq_poll(&a->acq, p, s)) {
+                if (cont) { cont_beeper(a, s); sound_out(a, p->millis()); }
+                if (s != &spare) a->npend++;
+            }
+        }
         /* Keep scanning the keypad mid-frame: it needs two scans 20 ms apart,
          * and a tap is shorter than a frame. */
         if (b && p->key_poll && a->nkeyq < sizeof a->keyq / sizeof a->keyq[0]) {

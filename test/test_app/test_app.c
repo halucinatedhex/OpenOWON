@@ -538,6 +538,59 @@ static void test_click_returns_to_the_continuity_tone(void)
     TEST_ASSERT_TRUE(sim_board_beeping());
 }
 
+/* Issue #2: the continuity beeper follows the leads within a few
+ * conversions, at every SPEED, even while the screen is being drawn (a
+ * frame takes ~150 ms on the meter; the sim charges the panel's bytes to
+ * the clock). Leads that touch never read steady (10-13 ohm here), so the
+ * screen redraws at every display tick while they do. Touches and lifts
+ * come at staggered moments, from the tick hook, so many land mid-frame.
+ * Returns the worst delay, touch or lift, in ms. */
+static uint32_t lead_at;                 /* the next touch or lift */
+static bool     lead_touch;
+static void leads(uint32_t now)
+{
+    if (now == lead_at) lead_touch = !lead_touch;
+    w->ohm = lead_touch ? 10.0 + (double)(now / 30u % 4u) : 1e7;
+}
+
+static uint32_t cont_worst_latency(int speed)
+{
+    app.rate = (uint8_t)speed;
+    app_apply_prefs(&app);
+    app_key(&app, KEY_OHM);
+    app_key(&app, KEY_OHM);                                       /* continuity */
+    sim_board_set_panel_cost(2048);
+    lead_touch = false;
+    lead_at = 0;
+    sim_board_set_tick_hook(leads);
+    sim_board_run(&app, 1500);
+    uint32_t worst = 0;
+    for (int k = 0; k < 48; k++) {
+        lead_at = sim_board_millis() + 237 + 13u * (unsigned)k;   /* stagger */
+        bool want = !lead_touch;
+        while ((int32_t)(sim_board_millis() - lead_at) < 0 ||
+               (sim_board_beeping() != want && sim_board_millis() - lead_at < 2000u))
+            sim_board_run(&app, 1);
+        TEST_ASSERT_EQUAL(want, sim_board_beeping());
+        uint32_t dt = sim_board_beep_edge_at() - lead_at;
+        if (dt > worst) worst = dt;
+    }
+    sim_board_set_tick_hook(0);
+    sim_board_set_panel_cost(0);
+    return worst;
+}
+
+static void test_continuity_beeps_promptly_while_drawing(void)
+{
+    for (int speed = 0; speed <= 2; speed++) {
+        setUp();
+        uint32_t worst = cont_worst_latency(speed);
+        char msg[64];
+        snprintf(msg, sizeof msg, "SPEED %d: beeper %u ms behind the leads", speed, (unsigned)worst);
+        TEST_ASSERT_TRUE_MESSAGE(worst <= 25, msg);
+    }
+}
+
 static void test_menu_edits_preferences(void)
 {
     app_key(&app, KEY_UTILITY);
@@ -2344,6 +2397,7 @@ int main(void)
     RUN_TEST(test_auto_hold);
     RUN_TEST(test_bar_graph);
     RUN_TEST(test_beep_tone_control);
+    RUN_TEST(test_continuity_beeps_promptly_while_drawing);
     RUN_TEST(test_pt100_lead_correction);
     RUN_TEST(test_ten_amp_duty_warning);
     RUN_TEST(test_cold_junction_offset);

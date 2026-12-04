@@ -24,6 +24,8 @@ chip is readout-protected, so SWD can identify it and nothing more
 | --- | --- |
 | `README.md` | **the product page**: what the firmware is, advantages over stock, status |
 | `docs/features.md` | **user guide**: keys, screens, menus, recording |
+| `docs/comparison.md` | OpenOWON vs stock, feature by feature (the table that used to be in README.md) |
+| `docs/install.md` | **installing**: the installer app first, the command line for developers |
 | `docs/developer-guide.md` | **developer guide**: setup, test loop, architecture, adding a feature |
 | `docs/README.md` | index of every doc: using / developing / reference |
 | `docs/test-plan.md` | **bench validation plan**: tests per function, limits, order of play |
@@ -150,6 +152,7 @@ symbols ported (`docs/firmware-versions.md`).
 | **All of day 1** (probe, backups, serial dump, port symbols) | `./scripts/bench-day1.sh [serial]` | No |
 | Factory record over serial (stock meter) | `./scripts/serial-dump.py <port>` | No |
 | **Install over serial** through OWON's bootloader (area 5 only; `--stock` with OWON's file, `--no-way-back` for a first install without it, `--stock-gone --reset` for updates) | `! ./scripts/serial-update.py <port> <img> --stock-gone` (add `--confirm INSTALL` without a TTY; `--reset` reboots our running firmware into the bootloader, no button) | **YES** |
+| **Installer app** (issue #3): the same install, back up and restore stock behind buttons; built for Windows, macOS and Linux per release by `.github/workflows/installer.yml`, with no OWON image inside (the user chooses stock) | `scripts/openowon-installer.py` (`--smoke`: start and close) | **YES** (its Install/Restore) |
 | Read the bootloader from our `xdm1241-serial` build | `./scripts/read-boot.py <port>` | No |
 | Install the one-pack **flash dumper** (no way back to stock: OWON won't supply V4.x) | `! ./scripts/serial-update.py <port> .pio/build/xdm1241-dumper/firmware.bin --dumper` | **YES** |
 | Read all 256 KB from the dumper; report survivors + calibration check | `./scripts/read-boot.py <port> --all` | No |
@@ -284,7 +287,7 @@ PT1000 on the confirmed ohms rows). Plus everything stock never had
 (`README.md`, `docs/features.md`). Per-test results and dates:
 `docs/test-plan.md` "Where things stand"; the AFE rows: `docs/afe-table.md`.
 
-The meter runs **the OpenOWON 0.1.1 code** (a local build of main installed 2026-12-03 over serial with `--stock-gone --reset`, so it still calls itself 0.1.0; 0.1.0 before that, after the 2026-11-29 stock V4.9.1 round trip), left on DC volts. The meter's port changes between USB sockets (`/dev/cu.usbserial-210` on 2026-12-03); another adapter on this Mac shows as `/dev/cu.usbserial-83430`, so check `*IDN?` before installing. From stock, switch the meter **off** before the installer starts. Stock V4.9.1 sends nothing back to `start` (measured); `serial-update.py` ignores any answer in words (our status line holds 7s) and keeps calling. One install stopped at the area byte (bootloader answered, then silent; cause not reproduced, probably power). The area ack takes ~2.5 s: the bootloader erases there.
+The meter runs **the OpenOWON 0.1.2 code** (a local build installed 2026-12-04 with the installer app, an update over OpenOWON, so it still calls itself 0.1.1; continuity (#2) and the Model row (#4) checked by the owner), left on DC volts. The meter's port changes between USB sockets (`/dev/cu.usbserial-210` on 2026-12-03); another adapter on this Mac shows as `/dev/cu.usbserial-83430`, so check `*IDN?` before installing. From stock, switch the meter **off** before the installer starts. Stock V4.9.1 sends nothing back to `start` (measured); `serial-update.py` ignores any answer in words (our status line holds 7s) and keeps calling. One install stopped at the area byte (bootloader answered, then silent; cause not reproduced, probably power). The area ack takes ~2.5 s: the bootloader erases there.
 
 Open, roughly in priority order (`docs/backlog.md` has the rest):
 

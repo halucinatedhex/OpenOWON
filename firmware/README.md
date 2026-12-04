@@ -12,7 +12,7 @@ to stock. Each is un-ignored by name in `.gitignore`.
 
 To install one (macOS, Linux or Windows, no OWON software):
 `scripts/serial-update.py PORT firmware/XDM1041_OS_V4.9.1_20260111.bin --restore`
-([Installing OWON's firmware](../docs/install.md#installing-owons-firmware-stock-v491)).
+([Installing OWON's firmware](../docs/install.md#going-back-to-stock)).
 V4.9.1 was installed this way on our XDM1241 (`dig_v1.7`) on 2026-11-29 and
 works, calibration untouched.
 

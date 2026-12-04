@@ -4,6 +4,27 @@ How to build, test and extend OpenOWON. For what it does, see
 [`features.md`](features.md). For the hardware, see [`hardware.md`](hardware.md)
 and the bench runbook, [`bench.md`](bench.md).
 
+## How it was made
+
+- **Stock's settings recovered by emulation.** No schematic and no
+  working stock meter to probe: OWON's v2.1.2 firmware runs in an emulator
+  and reports every front-end register and relay setting it would use for
+  each range. Each one is then checked on the meter against reference parts.
+- **The whole meter runs on a laptop.** A bit-level model of the front-end
+  chip, the panel and the flash lets the real firmware be tested end to
+  end, including power cuts at every flash write, before it goes on the
+  meter.
+- **Fast autoranging:** quick, low-resolution conversions find the range,
+  then one full-resolution reading is taken there, jumping straight to
+  the right range instead of stepping one at a time.
+- **A 300 KB screen from 48 KB of RAM:** each frame is drawn in strips,
+  and only the rows that changed are sent to the panel.
+- **Volts and amps at once from one ADC:** power mode alternates the chip
+  between two settings that need no relay to move, and corrects a leak
+  found in the volts input.
+- **Installed through OWON's own bootloader**, using the protocol the
+  community worked out. The calibration area is never sent.
+
 ## The idea that makes this work
 
 The application never touches hardware directly. Everything it needs from
