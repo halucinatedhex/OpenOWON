@@ -695,3 +695,20 @@ and an update, all working. Not yet tried from the app: a first install
 over stock and Restore stock (the command line has done both, and the app
 runs the same code), and the Windows and Linux builds, which first appear
 with the next release. Please report how it goes.
+
+### OpenOWON Link: where it stood at 0.2.0 (from link.md, 2026-12-07)
+
+| Part | State |
+| --- | --- |
+| The page over Wi-Fi, Wi-Fi setup from a phone | **working** in the developer's meter (since 2026-12-04) |
+| USB through the C3 (installer app, `*IDN?`, `MEAS?`) | **working**; opening the port doesn't reset anything |
+| Installing meter firmware through the C3's USB | **working** with `serial-update.py --reset` (2026-12-06: rc1 and rc4, 18/18 packs, no power button; the Link reclaims the meter afterwards). Not yet from the installer app's button, nor from stock (meter off, then on). Earlier that day nothing came through: a battery-board-to-digital-board cable was partly unplugged |
+| Updating the C3 over its own USB in the meter (`link-flash.sh`) | **working** (2026-12-06; Wi-Fi settings kept; `/api/status` shows the new build ID) |
+| Installing from the page over Wi-Fi | **working** (2026-12-06): OpenOWON rc7 over rc6 with no power button, and stock V4.9.1 put back; from stock it waits for a power cycle |
+| Updating the Link from the page | **working** (2026-12-06: link-0.2.0-rc6 over Wi-Fi; Wi-Fi settings kept; it reclaims the meter). Slow: about a minute to upload and restart, with no progress shown yet |
+| Flash Link in the installer app | **working** (2026-12-06: the C3 read back identical to the image; Wi-Fi erased as designed, setup from a phone then joined the home network. 2026-12-07: link-0.2.0-rc9 from a packaged app, Wi-Fi set up from the meter). Close any other program using the Link's port first: an old installer window left open had it too |
+| Live view in the installer app, on the Link's port | points to the Link's own page (its address from the C3's MAC) and offers to open it: through the Link's USB the readings go to that page, not to the computer (2026-12-07) |
+| Recovering by itself | **working** (2026-12-07, rc9): link mode switched off over USB, the page's readings came back in ~3 s. An unanswered query can no longer freeze the C3 (rc7 and older: the meter's status line kept it waiting; USB got nothing, the C3 stuck "probing" until reset) |
+| SCPI over TCP, port 5025 | **working** (2026-12-06): `*IDN?`, `FUNC?`, `MEAS1?`, `SAVE:COUN?` answer in 25-160 ms; `DOWNLOAD` refused; advertised as `_scpi-raw._tcp`. sigrok and RustyMeter not yet run against it |
+| Readings with Wi-Fi on | **good** (owner's bench, 2026-12-06: the noise check with the Link on Wi-Fi) |
+| Wi-Fi staying up in the meter | **open**: 2026-12-06 the C3 dropped off Wi-Fi (no ping, no page) for 10+ minutes while USB kept working, and came back only after a restart (then −46 dBm, so not the signal). The restart lost the event log; cause unknown. Watched for 3 hours after (534 checks every 20 s): no drop; one failed first join after a restart (reason 34, missed ACKs at −76 dBm), rejoined by itself 12 s after boot |
