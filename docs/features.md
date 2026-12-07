@@ -6,7 +6,9 @@ Key names are the front-panel labels from OWON's manual.
 
 <img src="screens/measure.png" width="480" alt="Measurement screen">
 
-- **Middle:** the reading, in the meter's large digits, with its unit.
+- **Middle:** the reading, in the meter's large digits, with its unit. The
+  digits are equal width (Utility → **Digits**), so the decimal point stays
+  still while the reading changes; it moves only when the range does.
 - **Top bar:** what's active: REC, RMT (remote control), HOLD, REL, STATS,
   dBm or dB.
 - **Footer:** the range (AUTO when autoranging) and the function.
@@ -50,7 +52,7 @@ Key names are the front-panel labels from OWON's manual.
 | F2 | auto ↔ manual range |
 | F3 | **VIEW**: number → number + mini trend → number + mini histogram → graph → histogram → number |
 | F4 | clear statistics and the graph |
-| F5 | depends on the function: mA/A input (current), frequency/period, thermocouple/PT100, or the dBm reference. In dual display: **EXIT** |
+| F5 | depends on the function: mA/A input (current), frequency/period, thermocouple/PT100, or the dBm reference. Elsewhere (volts, ohms, continuity, diode, capacitance) a shortcut you choose in Utility → **F5 key**: **Speed** by default, labelled with its value. In dual display: **EXIT**. While **SAVE KEY** is on, **SAVE** in every function (Saved readings below) |
 
 Every key press clicks, as on stock (turn the beeper off in the Utility
 menu to silence it). The colour theme is in the Utility menu.
@@ -255,6 +257,52 @@ shows it. No time zones: it keeps whatever time you set.
 **Downloading:** `LOG:DATA?` over the serial port returns the readings
 (see Remote control below).
 
+## Saved readings
+
+A list of single readings you save by hand, **each in its own function and
+unit**: a voltage, then a current, then a resistance, all in one list, as
+stock's record list allows (forum #331). It sits beside the recording
+above and doesn't change it.
+
+<img src="screens/saved.png" width="480" alt="Saved readings">
+
+**To save:** press RECORD twice to open SAVED, turn **SAVE KEY** on (F1),
+and EXIT. While SAVE KEY is on, the bottom softkey (F5) reads **SAVE** on the
+measurement screen in every function: it saves exactly what the display shows (REL, dBm/dB, the
+temperature unit, period, power's watts), clicks, and shows `SAVED #3` for
+two seconds. Its usual job (the F5 shortcut, the A jack, the temperature
+sensor, period) waits until you turn SAVE KEY off. SAVE KEY is off at every
+power-on.
+
+**The SAVED screen** (RECORD from the record screen; RECORD again or F5
+returns to the measurement):
+
+| Key | Does |
+| --- | --- |
+| F1 **SAVE KEY** | ON / OFF: F5 saves on the measurement screen |
+| F2 **DELETE LAST** | deletes the newest reading |
+| F3 **CLEAR** | press twice (the second press reads SURE?): deletes every reading |
+| F5 **EXIT** | back to the measurement |
+| ▲ / ▼ | a row up / down |
+| RANGE | a page down (from the end, back to the top) |
+
+Each row shows the reading's number, the clock time it was saved (if the
+meter's clock is set), and the value with its unit.
+
+- **169 readings** (one flash page: the one above it belongs to OWON's
+  bootloader). A full list refuses to save and says `SAVED: FULL`;
+  nothing is overwritten. A delete also uses one place in the list (the
+  flash can't rewrite what it holds), so a full list can only be cleared.
+- **Power cuts lose nothing already saved.** A save cut by a power loss
+  leaves no half-written reading.
+- **Overloads are saved** as OVERLOAD. With no reading on screen yet
+  (`-----`), F5 says `SAVED: NO READING`.
+- **An update erases the list**, as it erases the recording and settings
+  (B8).
+- **Over the serial port:** `SAVE:DATA?` returns the list in stock's
+  `INT:RECord?` format, each reading with its own function and unit;
+  `SAVE:TAKE` saves the current reading (Remote control below).
+
 ## The Utility menu
 
 UTILITY opens it.
@@ -273,8 +321,10 @@ line between: display, measuring, sound, system.
 | Dim after | never, 1, 5, 15 or 30 min of no key presses; the first key press only wakes the screen |
 | Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer) |
 | Bar graph | on / off (default off): see Bar graph above |
+| Digits | FIXED / STOCK (default FIXED): FIXED gives every digit of the big reading the same width, so the decimal point doesn't shift as digits change; STOCK draws them as stock does, each its own width |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
 | Speed | low / mid / high: a reading every ~246 / 123 / 61 ms for DC volts, DC current, ohms and temperature (low is the quietest; even low is faster than stock's fastest). AC, continuity, diode, capacitance and frequency keep their own rates |
+| F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm). SPEED steps low → mid → high, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value. Current, frequency, temperature and dBm keep their F5 |
 | Continuity threshold | 5 – 1000 Ω (default 50 Ω) |
 | Diode threshold | 0.1 – 3.0 V in 0.1 V steps (default 0.7 V): the diode beep sounds once when a junction drops less than this. Raise it to about 2–3 V to beep on LEDs |
 | Temperature unit | °C, °F, K |
@@ -290,7 +340,10 @@ line between: display, measuring, sound, system.
 | Glide | −50 – +50%: each beep slides up (or down) in pitch by this much (continuity stays steady) |
 | Pattern | SINGLE, DOUBLE, TWO-TONE, WARBLE (as the styles of those names) |
 | Click length | 10 – 80 ms: the key click (default 30 ms) |
-| Baud | 9600 – 115200 |
+| Click volume | OFF, 10 – 100% (default 50%): the key click and auto-hold's beep, separate from Beep volume, so keys can be quiet while continuity stays loud. Continuity, diode and the 10 A warning always use Beep volume |
+| Wi-Fi | on / off (default on): the radio of the OpenOWON Link front end ([`link.md`](link.md)). This row and the next appear only when a Link is fitted. Off saves the battery; USB keeps working |
+| Wi-Fi setup | shows what the front end reports: its network, its address (`http://<name>.local`), the signal. **F1 SETUP** puts it in setup mode: the page then shows the setup network's name and password and two QR codes, one to join it from a phone, one to open the setup page. EXIT goes back |
+| Baud | 9600 – 115200. With a Link front end fitted, this is the USB side's rate (the front end talks to the meter at 115200) |
 | Load defaults | press RIGHT twice |
 | Version, model, clock, serial number | information only. The model is read from the meter's factory record (UNKNOWN if it can't be read) |
 | Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10% (Battery gauge above). NONE with the voltage on a meter with no cell. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |
@@ -328,6 +381,25 @@ menu's CALIBRATION row says FACTORY + USER n. Corrections over 2% (gain) or
 `CAL:USER:CLEAR` (or `CLEAR ALL`) returns to the factory calibration.
 `CAL:FACT:LIST?` lists the factory slots as the calibration page shows them.
 
+## Live view
+
+The installer app's **Live view** shows the meter in your web browser, over
+the USB cable (OpenOWON 0.2.0 or later; [install guide](install.md#live-view)):
+
+- the reading, large, with its range and flags, and the bar graph;
+- a plot of everything since the page opened: lin or log axis, the reading
+  with a moving average, a ±1σ band, min/max, a linear fit, the second
+  reading, a reference snapshot and limit lines; drag to select a stretch,
+  scroll to zoom;
+- statistics (mean, median, σ, RMS, peak-peak, min, max, slope) and a
+  histogram, for the whole view or the stretch you selected;
+- every function, range, speed, hold, REL, math and dual control, and every
+  Utility setting (⚙), which change the meter as you click;
+- five themes; PNG and CSV export.
+
+The history lives in the page: closing it ends it. The live view holds the
+meter's USB port while it runs, so SCPI tools wait until you stop it.
+
 ## Remote control
 
 The serial port (115200 baud, 8N1 by default) speaks SCPI. A few examples:
@@ -347,6 +419,8 @@ LOG:DATA? 0,100           the first 100 readings
   our much larger log.
 - **Front panel locking:** `SYST:REM` locks the front panel; RUN/STOP (or
   `SYST:LOC`) unlocks it.
+- **Every Utility setting by name:** `SYST:SETT:LIST?`, `SYST:SETT? backlight`,
+  `SYST:SETT backlight,40`; any front-panel key: `SYST:KEY RUNSTOP`.
 - **Full command list:** [`scpi.md`](scpi.md).
 
 ## Calibration

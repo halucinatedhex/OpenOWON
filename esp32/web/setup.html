@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenOWON Link · Wi-Fi setup</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  body { overflow: auto; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; font-weight: 650; margin-bottom: 4px; }
+  h1 b { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 22px; }
+  .card { margin-bottom: 14px; }
+  .step { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .net { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
+  .net:hover { background: var(--card2); }
+  .net.on { background: var(--sel); }
+  .net .name { flex: 1; font-size: 15px; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+  .bars i { width: 3px; background: var(--line); border-radius: 1px; }
+  .bars i.on { background: var(--accent); }
+  .lock { color: var(--muted); font-size: 12px; }
+  input.big { width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 15px; }
+  input.big.bad { border-color: var(--bad); }
+  .field { position: relative; }
+  .field button { position: absolute; right: 8px; top: 7px; }
+  .hint2 { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .hint2.bad { color: var(--bad); }
+  .go { width: 100%; padding: 13px; font-size: 15px; border-radius: 12px; background: var(--accent); color: var(--ink); font-weight: 650; border: 0; cursor: pointer; }
+  .go:disabled { opacity: .45; cursor: not-allowed; }
+  .result { margin-top: 12px; font-size: 14px; }
+  .result.ok { color: var(--fit); }
+  .result.bad { color: var(--bad); }
+  .saved .row { font-size: 14px; }
+</style>
+</head>
+<body data-theme="bench">
+<div class="wrap">
+  <h1>Open<b>OWON</b> Link · Wi-Fi</h1>
+  <div class="sub" id="status">Connecting…</div>
+
+  <div class="card">
+    <div class="step">1 · Network <button class="btn" id="rescan">Rescan</button></div>
+    <div id="nets"><div class="hint2">Scanning…</div></div>
+    <div class="net" id="other"><span class="name">Other network…</span></div>
+    <input class="big" id="ssid" placeholder="Network name" style="display:none;margin-top:8px">
+  </div>
+
+  <div class="card">
+    <div class="step">2 · Password</div>
+    <div class="field"><input class="big" id="pass" type="password" placeholder="Wi-Fi password (empty for an open network)" autocomplete="off"><button class="btn" id="show">Show</button></div>
+  </div>
+
+  <div class="card">
+    <div class="step">3 · Name of this meter</div>
+    <input class="big" id="name" placeholder="openowon-1234" autocapitalize="none" spellcheck="false">
+    <div class="hint2" id="name-hint">Lower-case letters, digits and hyphens. The page will be at http://<b id="name-url">…</b>.local</div>
+  </div>
+
+  <button class="go" id="go" disabled>Connect</button>
+  <div class="result" id="result"></div>
+
+  <div class="card saved" style="margin-top:20px">
+    <div class="step">Saved networks (joins the strongest in range)</div>
+    <div id="saved" class="hint2">—</div>
+  </div>
+  <div class="hint2"><a href="/">Back to the meter</a></div>
+</div>
+<script src="/js/core.js"></script>
+<script src="/js/setup.js"></script>
+</body>
+</html>

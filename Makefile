@@ -38,7 +38,7 @@ SCREENS = 01-dcv:measure 12-graph:graph 15-record:record 11-stats:stats 14-utili
           35-browse-recording:log-browse 10-thermocouple:thermocouple \
           reel-04-diode-led:diode reel-13-theme-dark:theme-dark reel-14-theme-amber:theme-amber \
           reel-15-theme-paper:theme-paper reel-15s-theme-synthwave:theme-synthwave reel-16-theme-stock:theme-stock \
-          reel-17-mini-trend:mini-trend 39-power:power
+          reel-17-mini-trend:mini-trend 39-power:power 40-saved:saved
 # histogram, mini-hist, the hero-* shots and the GIFs come from scripts/readme-media.py.
 screens: sim                    ## refresh docs/screens/ (the README's pictures and GIFs) from the simulator
 	@for s in $(SCREENS); do cp "build/sim-$${s%%:*}.png" "docs/screens/$${s##*:}.png"; done
@@ -57,17 +57,17 @@ test: $(FONTS_H)                ## host unit tests, no hardware
 # The layers that will run on the meter, compiled for the Cortex-M4 with
 # warnings as errors. Catches host-only code creeping into portable layers.
 ARM_CC  = $(HOME)/.platformio/packages/toolchain-gccarmnoneeabi/bin/arm-none-eabi-gcc
-PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/datalog/datalog.c \
-           lib/app/app_scpi.c lib/app/clock.c lib/scpi/scpi.c \
+PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/datalog/datalog.c lib/savelist/savelist.c \
+           lib/app/app_scpi.c lib/app/clock.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
            lib/store/store.c lib/measure/meas.c \
            lib/measure/meas_temp.c lib/ui/ui.c lib/afe/hy3131.c lib/display/lcd.c \
-           lib/console/flashdump.c lib/keypad/keypad.c
+           lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c
 portable: $(FONTS_H)            ## compile the on-meter layers for Cortex-M4, -Werror
 	@test -x $(ARM_CC) || { echo "fetching the ARM toolchain (first run on this machine)"; pio pkg install -e xdm1241 >/dev/null; }
 	@mkdir -p build/portable
 	@for f in $(PORTABLE); do \
 	  $(ARM_CC) -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -std=c11 \
-	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad \
+	    -Wall -Wextra -Werror -Ilib/app -Ilib/store -Ilib/datalog -Ilib/savelist -Ilib/scpi -Ilib/measure -Ilib/ui -Ilib/afe -Ilib/display -Ilib/console -Ilib/keypad \
 	    -c $$f -o build/portable/$$(basename $$f .c).o || exit 1; done
 	@echo "portable layers build clean for Cortex-M4"
 
@@ -77,7 +77,7 @@ fw-all: $(FONTS_H)              ## build the target images (pin-free, serial con
 test-scripts:        ## tests for the analysis and bench scripts
 	@for t in scripts/test_*.py; do python3 $$t || exit 1; done
 
-check: test fw-all test-scripts sim portable  ## everything that runs without hardware
+check: test fw-all test-scripts sim portable link-web-test  ## everything that runs without hardware
 
 fw: $(FONTS_H)                  ## build the target firmware
 	pio run
@@ -91,4 +91,20 @@ probe:               ## identify probe + target, show backup status
 clean:               ## remove build artefacts
 	rm -rf build .pio
 
-.PHONY: help ui sim screens storyboard reel test test-scripts portable fw-all check fw triage probe clean
+.PHONY: link-release help ui sim screens storyboard reel test test-scripts portable fw-all check fw triage probe clean
+
+# ---- OpenOWON Link: the ESP32-C3 front end (docs/link.md) -------------------
+link-bundle:                    ## gzip the page into esp32/data/web.bin
+	python3 scripts/web-bundle.py esp32/web esp32/data/web.bin
+
+link-fw: link-bundle            ## build the ESP32-C3 firmware (first run downloads ESP-IDF, ~6 GB)
+	cd esp32 && pio run -e c3
+
+link-release:                   ## Link release images: build/link/OpenOWON-Link-<ver>-c3-{full,update}.bin + .sha256
+	@scripts/link-release.sh
+
+link-web-test:                  ## the page's pure JS (stats, scales, frames) under JavaScriptCore
+	@sh scripts/test-web.sh
+
+link-bridge:                    ## try the page on this Mac against the meter: make link-bridge PORT=/dev/cu.usbserial-XXXX
+	python3 scripts/link-bridge.py $(if $(PORT),--port $(PORT),--sim)

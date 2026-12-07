@@ -8,6 +8,7 @@
 | [features.md](features.md) | the user guide: keys, screens, menus, recording, what the meter remembers |
 | [comparison.md](comparison.md) | OpenOWON compared with the stock firmware, feature by feature |
 | [scpi.md](scpi.md) | remote-control commands and reply formats |
+| [link.md](link.md) | **OpenOWON Link**: an ESP32-C3 in place of the USB board puts the meter on Wi-Fi: parts, wiring, flashing, Wi-Fi setup, installs from the page; developer notes at the end |
 | [backlog.md](backlog.md) | what's planned |
 
 ## Developing

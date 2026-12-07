@@ -122,6 +122,8 @@ typedef struct {
     double    (*vi_leak)(int irange, double volts);
     /* User-calibration flash (lib/app/ucal, 0x0803A800-0x0803B7FF). NULL: none. */
     const store_io_t *ucal_flash;
+    /* Saved readings (lib/savelist, 0x0803C800-0x0803CFFF). NULL: none. */
+    const store_io_t *save_flash;
 
     /* Render buffer: SCR_W x band_rows pixels. The screen is drawn band by
      * band, so this is the only frame memory the app needs. */

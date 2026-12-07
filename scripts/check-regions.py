@@ -7,6 +7,7 @@ Say which of our flash regions are free on this meter, from a full dump.
 Our firmware writes two regions that stock v2.1.2 leaves erased:
   data log  0x08030000-0x0803A7FF  (lib/datalog, HAL_LOG_ENABLED)
   settings  0x0803A800-0x0803C7FF  (lib/store + user cal, HAL_STORE_ENABLED)
+  saved     0x0803C800-0x0803CFFF  (lib/savelist, HAL_STORE_ENABLED)
 Each flag in lib/hal/hal_pins.h should only be set once the v3 dump shows its
 region erased. Also reports where stock's own image ends, to compare with the
 0x08030000 limit our image is linked to. Read-only.
@@ -18,6 +19,7 @@ BASE = 0x08000000
 REGIONS = [
     ("data log", 0x08030000, 0x0803A800, "HAL_LOG_ENABLED"),
     ("settings", 0x0803A800, 0x0803C800, "HAL_STORE_ENABLED"),
+    ("saved readings", 0x0803C800, 0x0803D000, "HAL_STORE_ENABLED"),
 ]
 APP = (0x08002800, 0x0803D800)
 

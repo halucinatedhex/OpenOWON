@@ -6,6 +6,12 @@
 
 #include "app.h"
 
+/* Not time-critical: size over speed (the meter build is -O2, and the image
+ * must fit 18 bootloader packs; linker/app.ld). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("Os")
+#endif
+
 const char *const menu_labels[MI_COUNT] = {
     [MI_BACKLIGHT] = "BACKLIGHT",
     [MI_DIM]       = "DIM AFTER",
@@ -18,16 +24,21 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_BEEP_GLIDE] = "  GLIDE",
     [MI_BEEP_PATTERN] = "  PATTERN",
     [MI_CLICK_LEN] = "CLICK LENGTH",
+    [MI_CLICK_VOL] = "CLICK VOLUME",
     [MI_THRESHOLD] = "CONT THRESHOLD",
     [MI_DIODE_TH]  = "DIODE THRESHOLD",
     [MI_BARGRAPH]  = "BAR GRAPH",
+    [MI_DIGITS]    = "DIGITS",
     [MI_BATT_GAUGE] = "BATTERY GAUGE",
     [MI_SPEED]     = "SPEED",
+    [MI_F5_KEY]    = "F5 KEY",
     [MI_TEMP_UNIT] = "TEMP UNIT",
     [MI_RTD_LEADS] = "PT100 LEADS",
     [MI_CJ_OFFSET] = "CJ OFFSET",
     [MI_DBM_REF]   = "dBm REFERENCE",
     [MI_THEME]     = "THEME",
+    [MI_WIFI]      = "WI-FI",
+    [MI_WIFI_SETUP] = "WI-FI SETUP",
     [MI_BAUD]      = "BAUD",
     [MI_TERMINAL]  = "TERMINAL MODE",
     [MI_DEFAULTS]  = "LOAD DEFAULTS",
@@ -40,15 +51,16 @@ const char *const menu_labels[MI_COUNT] = {
 };
 
 const bool menu_divider[MI_COUNT] = {
-    [MI_SPEED] = true, [MI_BEEPER] = true, [MI_BAUD] = true,
+    [MI_SPEED] = true, [MI_BEEPER] = true, [MI_WIFI] = true,
 };
 
 const uint16_t menu_dim_s[MENU_NDIM] = { 0, 60, 300, 900, 1800 };
 const uint32_t menu_baud[MENU_NBAUD] = { 9600, 19200, 38400, 57600, 115200 };
 
 /* Continuity threshold steps, ohms. Stock's default is 50 (prefs +0x14). */
-static const uint16_t thresholds[] = { 5, 10, 20, 30, 50, 100, 200, 500, 1000 };
-#define NTHRESH (int)(sizeof thresholds / sizeof thresholds[0])
+const uint16_t menu_thresholds[MENU_NTHRESH] = { 5, 10, 20, 30, 50, 100, 200, 500, 1000 };
+#define thresholds menu_thresholds
+#define NTHRESH MENU_NTHRESH
 
 #define BACKLIGHT_MIN  10      /* the menu never turns the panel fully dark */
 #define BACKLIGHT_STEP 10
@@ -84,14 +96,28 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
         break;
     case MI_BEEP_PATTERN: snprintf(out, cap, "%s", snd_pat_name[a->snd.pattern]); break;
     case MI_CLICK_LEN: snprintf(out, cap, "%u ms", a->snd.click_ms); break;
+    case MI_CLICK_VOL:
+        if (a->snd.click_vol) snprintf(out, cap, "%u%%", a->snd.click_vol);
+        else snprintf(out, cap, "OFF");
+        break;
     case MI_BARGRAPH:  snprintf(out, cap, "%s", a->bargraph ? "ON" : "OFF"); break;
+    case MI_DIGITS:    snprintf(out, cap, "%s", a->fixed_digits ? "FIXED" : "STOCK"); break;
     case MI_BATT_GAUGE: {
         static const char *const g[APP_NGAUGE] = { "AUTO", "ON", "OFF" };
         snprintf(out, cap, "%s", g[a->batt_gauge % APP_NGAUGE]);
         break;
     }
     case MI_TERMINAL:  snprintf(out, cap, "%s", a->terminal ? "ON" : "OFF"); break;
+    case MI_WIFI:      snprintf(out, cap, "%s", a->wifi_on ? "ON" : "OFF"); break;
+    case MI_WIFI_SETUP:
+        snprintf(out, cap, "%s >", a->wifi.state[0] ? a->wifi.state : "NO LINK");
+        break;
     case MI_SPEED:     snprintf(out, cap, "%s", speeds[a->rate % 3]); break;
+    case MI_F5_KEY: {
+        static const char *const f5[F5_N] = { "SPEED", "BEEPER", "THEME", "OFF" };
+        snprintf(out, cap, "%s", f5[a->f5_key < F5_N ? a->f5_key : F5_OFF]);
+        break;
+    }
     case MI_TEMP_UNIT: snprintf(out, cap, "%s", tunits[a->temp_unit % 3]); break;
     case MI_DBM_REF:   snprintf(out, cap, "%u " "\xCE\xA9", meas_dbm_rref[a->rref_idx]); break;
     case MI_THEME:     snprintf(out, cap, "%s", a->theme->name); break;
@@ -176,11 +202,21 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
     case MI_BEEP_GLIDE:   sound_step(&a->snd, 2, dir); app_sound(a, SND_TEST); break;
     case MI_BEEP_PATTERN: sound_step(&a->snd, 4, dir); app_sound(a, SND_TEST); break;
     case MI_CLICK_LEN:    sound_step(&a->snd, 3, dir); app_sound(a, SND_CLICK); break;
+    case MI_CLICK_VOL:    /* OFF, 10 .. 100 % */
+        a->snd.click_vol = (uint8_t)clampi(a->snd.click_vol + dir * SND_VOL_STEP, 0, 100);
+        if (a->snd.click_vol && a->snd.click_vol < SND_VOL_MIN) a->snd.click_vol = SND_VOL_MIN;
+        app_sound(a, SND_CLICK);                    /* hear the new level (nothing at OFF) */
+        break;
     case MI_BARGRAPH:  a->bargraph = !a->bargraph; break;
+    case MI_DIGITS:    a->fixed_digits = !a->fixed_digits; break;
     case MI_BATT_GAUGE:
         a->batt_gauge = (uint8_t)((a->batt_gauge + APP_NGAUGE + dir) % APP_NGAUGE);
         break;
     case MI_TERMINAL:  a->terminal = !a->terminal; break;
+    case MI_WIFI:      a->wifi_on = !a->wifi_on; break;
+    case MI_WIFI_SETUP:                                  /* B42: open the Wi-Fi page */
+        if (dir > 0) { a->wifi_page = true; a->hash_valid = false; }
+        break;
     case MI_CJ_OFFSET:
         a->cj_offset_dc = (int8_t)clampi(a->cj_offset_dc + dir, -APP_CJ_OFFSET_MAX, APP_CJ_OFFSET_MAX);
         break;
@@ -192,6 +228,7 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         a->diode_th_dv = (uint8_t)clampi(a->diode_th_dv + dir, APP_DIODE_TH_MIN, APP_DIODE_TH_MAX);
         break;
     case MI_SPEED:     a->rate = (uint8_t)clampi(a->rate + dir, 0, 2); break;
+    case MI_F5_KEY:    a->f5_key = (app_f5_t)((a->f5_key + F5_N + dir) % F5_N); break;
     case MI_TEMP_UNIT: a->temp_unit = (meas_tunit_t)((a->temp_unit + 3 + dir) % 3); break;
     case MI_DBM_REF:   a->rref_idx = clampi(a->rref_idx + dir, 0, MEAS_NRREF - 1); break;
     case MI_THEME:     a->theme_idx = (a->theme_idx + APP_NTHEMES + dir) % APP_NTHEMES; break;
@@ -215,18 +252,27 @@ static void close_menu(app_t *a)
     a->hash_valid = false;
 }
 
+bool menu_item_visible(const app_t *a, int item)
+{
+    if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
+    return item >= 0 && item < MI_COUNT;
+}
+
+static void menu_move(app_t *a, int dir)
+{
+    for (int n = 0; n < MI_COUNT; n++) {              /* skip rows that don't apply */
+        a->menu_sel = (a->menu_sel + MI_COUNT + dir) % MI_COUNT;
+        if (menu_item_visible(a, a->menu_sel)) break;
+    }
+    a->menu_armed = false;
+}
+
 bool menu_key(app_t *a, app_key_t k)
 {
     a->dirty = true;
     switch (k) {
-    case KEY_UP: case KEY_F1:
-        a->menu_sel = (a->menu_sel + MI_COUNT - 1) % MI_COUNT;
-        a->menu_armed = false;
-        return true;
-    case KEY_DOWN: case KEY_F2:
-        a->menu_sel = (a->menu_sel + 1) % MI_COUNT;
-        a->menu_armed = false;
-        return true;
+    case KEY_UP: case KEY_F1:   menu_move(a, -1); return true;
+    case KEY_DOWN: case KEY_F2: menu_move(a, +1); return true;
     /* + above -, as Item Up above Item Down (seen on the meter 2026-11-12) */
     case KEY_RIGHT: case KEY_F3: menu_adjust(a, (menu_item_t)a->menu_sel, +1); return true;
     case KEY_LEFT: case KEY_F4:  menu_adjust(a, (menu_item_t)a->menu_sel, -1); return true;

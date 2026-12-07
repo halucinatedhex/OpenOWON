@@ -63,7 +63,7 @@ int main(void)
             { 0, "ACV" }, { "RANGE", "AUTO" }, { "FUNCTION", "V" },
             { "SPEED", "LOW" }, { 0, 0 }, { "REL", "OFF" },
         };
-        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", keys, 6, "AUTO 5 V", "ACV");
+        screen_measure(&f, th, "0.1556", "V AC", "TRIGGER", keys, 6, "AUTO 5 V", "ACV", true);
         snprintf(p, sizeof p, "build/ui-%s-measure.bmp", th->name); write_bmp(p, &f);
         {
             static const softkey_t pk[] = {

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" role="img" aria-label="OpenOWON Link schematic: the ESP32-C3 replaces the meter's USB board. The original cable from the main board's CO2 plugs into J1. The C3 runs from the meter's 5V through Schottky diode D1; GND is shared; the GD32's TX goes straight to GPIO6 and GPIO7 straight to the GD32's RX; VDC is not connected. GPIO10 goes to the reset pin of debug header CO5. The C3's own USB-C goes out through the case hole to the computer." font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="980" height="560" fill="#ffffff"/>
+<rect x="20" y="90" width="180" height="360" rx="4" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="20" y="76" text-anchor="start" font-size="13" font-weight="700" fill="#1b1f24">J1  XH 5-pin header</text>
+<text x="20" y="58" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">the original cable from CO2 plugs in here</text>
+<polyline points="200,120 222,120" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="32" y="124" text-anchor="start" font-size="13" font-weight="400" fill="#1b1f24"><tspan font-weight="700">1</tspan>  VDC</text>
+<polyline points="200,190 222,190" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="32" y="194" text-anchor="start" font-size="13" font-weight="400" fill="#1b1f24"><tspan font-weight="700">2</tspan>  GND</text>
+<polyline points="200,260 222,260" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="32" y="264" text-anchor="start" font-size="13" font-weight="400" fill="#1b1f24"><tspan font-weight="700">3</tspan>  RX</text>
+<polyline points="200,330 222,330" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="32" y="334" text-anchor="start" font-size="13" font-weight="400" fill="#1b1f24"><tspan font-weight="700">4</tspan>  TX</text>
+<polyline points="200,420 222,420" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="32" y="424" text-anchor="start" font-size="13" font-weight="400" fill="#1b1f24"><tspan font-weight="700">5</tspan>  5V</text>
+<rect x="470" y="230" width="220" height="240" rx="6" fill="none" stroke="#1b1f24" stroke-width="2.2"/>
+<text x="580.0" y="372" text-anchor="middle" font-size="15" font-weight="700" fill="#1b1f24">U1</text>
+<text x="580.0" y="392" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f24">ESP32-C3 Super Mini</text>
+<text x="480" y="264" text-anchor="start" font-size="12" font-weight="600" fill="#1b1f24">GPIO7</text>
+<text x="480" y="279" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">U1 TX</text>
+<text x="480" y="334" text-anchor="start" font-size="12" font-weight="600" fill="#1b1f24">GPIO6</text>
+<text x="480" y="349" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">U1 RX</text>
+<text x="480" y="424" text-anchor="start" font-size="12" font-weight="600" fill="#1b1f24">5V</text>
+<text x="560" y="248" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f24">GND</text>
+<text x="630" y="460" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f24">GPIO10</text>
+<polyline points="222,120 262,120" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<path d="M255,113 L269,127 M255,127 L269,113" stroke="#1b1f24" stroke-width="2.2"/>
+<text x="278" y="124" text-anchor="start" font-size="12" font-weight="400" fill="#5b6270">not connected (it powered the old USB board)</text>
+<polyline points="222,190 560,190 560,230" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<polyline points="222,260 470,260" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="345" y="250" text-anchor="middle" font-size="11" font-weight="400" fill="#5b6270">to the GD32's RX (PA10)</text>
+<text x="345" y="280" text-anchor="middle" font-size="11" font-weight="400" fill="#5b6270">its own pull-up holds it idle</text>
+<polyline points="222,330 470,330" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="345" y="320" text-anchor="middle" font-size="11" font-weight="400" fill="#5b6270">from the GD32's TX (PA9), 2.85 V</text>
+<text x="290" y="410" text-anchor="middle" font-size="11" font-weight="400" fill="#5b6270">4.5 V, off with the meter</text>
+<polyline points="342,420 396.0,420" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<polygon points="396.0,410 396.0,430 414.0,420" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<line x1="414.0" y1="410" x2="414.0" y2="430" stroke="#1b1f24" stroke-width="2.4"/>
+<polyline points="414.0,420 470,420" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="406.0" y="402" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f24">D1</text>
+<text x="406.0" y="448" text-anchor="middle" font-size="11" font-weight="400" fill="#5b6270">1N5819 / SS14</text>
+<polyline points="222,420 342,420" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<rect x="690" y="296" width="44" height="48" rx="8" fill="none" stroke="#1d4ed8" stroke-width="2.2"/>
+<text x="712" y="325" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">USB-C</text>
+<polyline points="734,320 944,320" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>
+<polygon points="944,312 960,320 944,328" fill="#1d4ed8"/>
+<text x="960" y="304" text-anchor="end" font-size="12" font-weight="700" fill="#1d4ed8">computer</text>
+<text x="748" y="346" text-anchor="start" font-size="12" font-weight="700" fill="#1d4ed8">through the case hole</text>
+<text x="748" y="364" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">meter data, bridged by the C3,</text>
+<text x="748" y="380" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">and the C3's own updates</text>
+<polyline points="630,470 630,515 760,515" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<rect x="760" y="501" width="100" height="28" rx="4" fill="none" stroke="#1b1f24" stroke-width="1.8"/>
+<text x="810" y="520" text-anchor="middle" font-size="12" font-weight="600" fill="#1b1f24">CO5 RST</text>
+<text x="810" y="493" text-anchor="middle" font-size="12" font-weight="700" fill="#1b1f24">J2  one wire</text>
+<text x="640" y="500" text-anchor="start" font-size="11" font-weight="400" fill="#5b6270">open drain</text>
+</svg>

@@ -26,9 +26,11 @@ typedef enum {
     MI_DIM,
     MI_THEME,
     MI_BARGRAPH,
+    MI_DIGITS,          /* forum #327: FIXED (equal-width) or STOCK digits */
     MI_BATT_GAUGE,      /* issue #1: AUTO hides it on a meter with no cell */
     /* measuring */
     MI_SPEED,
+    MI_F5_KEY,          /* forum #326: the F5 shortcut */
     MI_THRESHOLD,
     MI_DIODE_TH,
     MI_TEMP_UNIT,
@@ -45,7 +47,10 @@ typedef enum {
     MI_BEEP_GLIDE,
     MI_BEEP_PATTERN,
     MI_CLICK_LEN,
+    MI_CLICK_VOL,       /* forum #325: OFF, 10-100 % */
     /* system */
+    MI_WIFI,            /* B42: the ESP32 front end's radio */
+    MI_WIFI_SETUP,      /* B42: action: the Wi-Fi page, and ask the ESP32 for setup mode */
     MI_BAUD,
     MI_TERMINAL,
     MI_DEFAULTS,        /* action: press RIGHT twice */
@@ -63,11 +68,17 @@ typedef enum {
 extern const uint16_t menu_dim_s[MENU_NDIM];       /* 0 = never */
 extern const uint32_t menu_baud[MENU_NBAUD];
 #define MENU_BAUD_DEFAULT 4                        /* 115200 */
+#define MENU_NTHRESH 9
+extern const uint16_t menu_thresholds[MENU_NTHRESH];  /* continuity threshold steps, ohms */
 
 struct app;
 
 extern const char *const menu_labels[MI_COUNT];
 extern const bool menu_divider[MI_COUNT];         /* a group starts here */
+
+/* False for rows that don't apply to this meter: WI-FI and WI-FI SETUP until
+ * an ESP32 Link has reported Wi-Fi (SYST:LINK:WIFI) since power-on (most meters have none). */
+bool menu_item_visible(const struct app *a, int item);
 
 /* Text for an item's current value. */
 void menu_value(const struct app *a, menu_item_t it, char *out, size_t cap);

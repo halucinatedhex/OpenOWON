@@ -13,3 +13,4 @@
 -Ilib/hal
 -Ilib/scpi
 -Ilib/datalog
+-Ilib/savelist

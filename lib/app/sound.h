@@ -43,6 +43,7 @@ extern const uint16_t snd_pitch_hz[SND_NPITCH];   /* the menu's steps, 1000 .. 4
 #define SND_PITCH_DEFAULT 3000                    /* Hz, near stock's 3.04 kHz */
 #define SND_PITCH_MIN      200                    /* SCPI may set any pitch in range */
 #define SND_PITCH_MAX     8000
+#define SND_CLICK_DEFAULT 50u   /* CLICK VOLUME's default (owner, 2026-12-06) */
 #define SND_VOL_MIN  10
 #define SND_VOL_STEP 10
 /* Envelope settings and their menu steps. */
@@ -66,6 +67,7 @@ typedef struct {
     int8_t      glide_pct;      /* one-shots: pitch from -glide/2 to +glide/2 % (negative: falls) */
     snd_pat_t   pattern;
     uint8_t     click_ms;       /* key click length */
+    uint8_t     click_vol;      /* key click and auto-hold: 0 = off, else 10-100 % (forum #325) */
     /* state */
     bool        gate;           /* SND_CONT wanted */
     uint32_t    gate_at;        /* when the gate last opened */

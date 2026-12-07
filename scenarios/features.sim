@@ -50,6 +50,27 @@ shot build/sim-34-beep-settings.bmp
 key UTILITY
 run 300
 
+# F5 KEY (0.2.0, forum #326): in DC volts F5 steps the speed.
+run 300
+expect key5 LOW
+key F5
+run 300
+expect key5 MID
+key F5
+key F5
+run 300
+expect key5 LOW
+
+# CLICK VOLUME (0.2.0, forum #325): its own level, down to OFF.
+menu CLICK VOLUME
+run 300
+expect menu 50%
+key LEFT
+run 300
+expect menu 40%
+key UTILITY
+run 300
+
 # Browsing a recording (B36): record 20 s of a stepping input, then move the
 # cursor back along the plot with DOWN.
 send CONF:VOLT:DC
@@ -146,3 +167,34 @@ key F5
 run 300
 key F5                     # back to the mA jack
 set jack_a 0
+
+# Saved readings (0.2.0, forum #331): a list in mixed units. RECORD twice
+# opens it; SAVE KEY on makes F5 save on the measure screen.
+key V
+key RECORD
+key RECORD
+run 300
+expect sub SAVED 0/169
+key F1
+run 300
+expect key1 ON
+key F5
+set dcv 1.2345
+run 1000
+key F5
+run 100
+key OHM
+set ohm 4700
+run 2500
+key F5
+run 100
+send SAVE:DATA?
+run 100
+expect reply start:2,DCV,1.2345,VDC,RES,4.7000,kOhm,end
+key RECORD
+key RECORD
+run 300
+expect sub SAVED 2/169
+shot build/sim-40-saved.bmp
+key F5
+run 300

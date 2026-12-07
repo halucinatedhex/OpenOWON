@@ -20,7 +20,7 @@ static uint8_t    backlight;
 static rgb565_t   band[SCR_W * SIM_BAND_ROWS];
 
 /* serial: rx = host to meter, tx = meter to host */
-static char   rx[512], tx[2048];
+static char   rx[512], tx[8192];   /* SYST:SETT:LIST? is one long line */
 static size_t rx_len, rx_pos, tx_len;
 
 static size_t b_serial_read(char *buf, size_t max)
@@ -155,6 +155,7 @@ static const platform_t board = {
     .store = &sim_flash_io,
     .log_flash = &sim_flash_io,
     .ucal_flash = &sim_flash_io,
+    .save_flash = &sim_flash_io,
     .serial_read = b_serial_read,
     .serial_write = b_serial_write,
     .serial_number = "SIM0001",

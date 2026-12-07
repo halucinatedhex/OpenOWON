@@ -1,6 +1,7 @@
 #include <unity.h>
 #include "ui.h"
 #include <string.h>
+#include "qrcodegen.h"
 
 static rgb565_t buf[SCR_W * SCR_H];
 static fb_t f;
@@ -188,21 +189,64 @@ static void test_menu_keeps_selection_visible(void)
 static void test_stock_font_metrics(void)
 {
     /* '.' must be much narrower than '0' - proves proportional spacing works */
-    TEST_ASSERT_TRUE(fb_stock_w(".", 0, 1) < fb_stock_w("0", 0, 1) / 2);
+    TEST_ASSERT_TRUE(fb_stock_w(".", 0, 1, false) < fb_stock_w("0", 0, 1, false) / 2);
     /* advance accumulates with the gap, minus no trailing gap */
-    int one = fb_stock_w("0", 4, 1), two = fb_stock_w("00", 4, 1);
+    int one = fb_stock_w("0", 4, 1, false), two = fb_stock_w("00", 4, 1, false);
     TEST_ASSERT_EQUAL_INT(one * 2 + 4, two);
     /* unknown characters are skipped, not drawn as garbage */
-    TEST_ASSERT_EQUAL_INT(fb_stock_w("0", 0, 1), fb_stock_w("0@#$", 0, 1));
+    TEST_ASSERT_EQUAL_INT(fb_stock_w("0", 0, 1, false), fb_stock_w("0@#$", 0, 1, false));
     /* den halves the size */
     TEST_ASSERT_EQUAL_INT(96, fb_stock_h(1));
     TEST_ASSERT_EQUAL_INT(48, fb_stock_h(2));
 }
 
+/* Forum #327: equal-width digits, so the decimal point stays put. */
+static void test_stock_tab_digits_equal_width(void)
+{
+    TEST_ASSERT_TRUE(fb_stock_w("1.111", 6, 1, false) != fb_stock_w("8.888", 6, 1, false));   /* proportional */
+    TEST_ASSERT_EQUAL_INT(fb_stock_w("1.111", 6, 1, true), fb_stock_w("8.888", 6, 1, true));
+    TEST_ASSERT_EQUAL_INT(fb_stock_w("-1", 6, 1, true), fb_stock_w("-0", 6, 1, true));
+    TEST_ASSERT_EQUAL_INT(fb_stock_w(".", 6, 1, true), fb_stock_w(".", 6, 1, false));          /* not the point */
+    int tab = fb_stock_w("0", 0, 1, true), widest = 0;
+    for (char c = '0'; c <= '9'; c++) {
+        char d[2] = { c, 0 };
+        int w = fb_stock_w(d, 0, 1, false);
+        if (w > widest) widest = w;
+        TEST_ASSERT_EQUAL_INT(tab, fb_stock_w(d, 0, 1, true));        /* every digit the same */
+    }
+    TEST_ASSERT_EQUAL_INT(widest, tab);                                /* the widest one's width */
+}
+
+static void test_measure_point_does_not_move(void)
+{
+    const int right = SCR_W - RAIL_W - 12;               /* screen_measure's right edge */
+    int x1 = right - fb_stock_w("1.1111", 6, 1, true) + fb_stock_w("1", 6, 1, true) + 6;
+    int x8 = right - fb_stock_w("8.8888", 6, 1, true) + fb_stock_w("8", 6, 1, true) + 6;
+    TEST_ASSERT_EQUAL_INT(x8, x1);
+    int p1 = right - fb_stock_w("1.1111", 6, 1, false) + fb_stock_w("1", 6, 1, false) + 6;
+    int p8 = right - fb_stock_w("8.8888", 6, 1, false) + fb_stock_w("8", 6, 1, false) + 6;
+    TEST_ASSERT_TRUE(p1 != p8);                          /* STOCK: it moves, as before */
+    const char *r[] = { "1.1111", "8.8888" };
+    for (int i = 0; i < 2; i++) {
+        screen_measure(&f, &theme_dark, r[i], "V DC", "", NULL, 0, "AUTO 5 V", "DCV", true);
+        int lit = 0;
+        for (int y = BAR_H + 14; y < BAR_H + 14 + fb_stock_h(1); y++)
+            for (int x = 0; x < SCR_W - RAIL_W; x++) lit += buf[y * SCR_W + x] == theme_dark.fg;
+        TEST_ASSERT_TRUE_MESSAGE(lit > 500, r[i]);
+    }
+}
+
+static void test_measure_long_reading_fits(void)
+{
+    const char *r[] = { "-88.888", "-11.111", "-50.000", "overload", "Open" };
+    for (int i = 0; i < 5; i++)
+        TEST_ASSERT_TRUE_MESSAGE(fb_stock_w(r[i], 6, 1, true) <= SCR_W - RAIL_W - 24, r[i]);
+}
+
 static void test_stock_font_paints_within_bounds(void)
 {
     fb_clear(&f, 0);
-    fb_stock_text(&f, 10, 10, "0.1556", 6, 1, 0xFFFF);
+    fb_stock_text(&f, 10, 10, "0.1556", 6, 1, false, 0xFFFF);
     int lit = 0;
     for (int i = 0; i < SCR_W * SCR_H; i++) if (buf[i]) lit++;
     TEST_ASSERT_TRUE_MESSAGE(lit > 500, "stock font painted nothing");
@@ -222,6 +266,31 @@ static void test_themes_are_distinct(void)
     TEST_ASSERT_NOT_EQUAL(theme_amber.fg, theme_amber.bg);
 }
 
+/* B42: QR codes on the Wi-Fi page, as bitmaps the ESP32 sends. A module is
+ * module_px square, black on white, with a 4-module white quiet zone. */
+static void test_ui_qr_finder_patterns_dark(void)
+{
+    static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+    TEST_ASSERT_TRUE(qrcodegen_encodeText("HELLO", tmp, qr, qrcodegen_Ecc_LOW, 1, 10,
+                                          qrcodegen_Mask_AUTO, true));
+    int n = qrcodegen_getSize(qr), m = 4, x0 = 10, y0 = 20;
+    static uint8_t bits[(41 * 41 + 7) / 8];
+    memset(bits, 0, sizeof bits);
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++)
+            if (qrcodegen_getModule(qr, x, y)) bits[(y * n + x) >> 3] |= (uint8_t)(1u << ((y * n + x) & 7));
+    fb_clear(&f, RGB(255, 0, 0));
+    ui_qr(&f, x0, y0, m, bits, n);
+#define AT(mx, my) buf[(y0 + (4 + (my)) * m + m / 2) * SCR_W + x0 + (4 + (mx)) * m + m / 2]
+    TEST_ASSERT_EQUAL_HEX16(RGB(255, 255, 255), buf[y0 * SCR_W + x0]);          /* quiet zone */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0, 0, 0), AT(3, 3));                             /* finders */
+    TEST_ASSERT_EQUAL_HEX16(RGB(0, 0, 0), AT(n - 4, 3));
+    TEST_ASSERT_EQUAL_HEX16(RGB(0, 0, 0), AT(3, n - 4));
+    TEST_ASSERT_EQUAL_HEX16(RGB(255, 255, 255), AT(1, 1));                       /* finder's white ring */
+    TEST_ASSERT_EQUAL_HEX16(RGB(255, 0, 0), buf[(y0 + (n + 8) * m) * SCR_W + x0]);   /* nothing below */
+#undef AT
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -239,6 +308,10 @@ int main(void)
     RUN_TEST(test_menu_keeps_selection_visible);
     RUN_TEST(test_stock_font_metrics);
     RUN_TEST(test_stock_font_paints_within_bounds);
+    RUN_TEST(test_stock_tab_digits_equal_width);
+    RUN_TEST(test_measure_point_does_not_move);
+    RUN_TEST(test_measure_long_reading_fits);
     RUN_TEST(test_themes_are_distinct);
+    RUN_TEST(test_ui_qr_finder_patterns_dark);
     return UNITY_END();
 }

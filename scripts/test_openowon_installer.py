@@ -75,6 +75,33 @@ class OurMeter(tsu.OurFirmwareThenBootloader):
         return super().write(b)
 
 
+class LinkMeter(OurMeter):
+    """OpenOWON with link mode (0.2.0 on): answers SYST:LINK:MARK? <n>."""
+    def write(self, b):
+        line = bytes(b).strip()
+        if line.startswith(b"SYST:LINK:MARK?") and self.boot.wakes_at == float("inf"):
+            self.sent.append(bytes(b))
+            self.out += b"MARK " + line.split()[-1] + b"\r\n"
+            return
+        return super().write(b)
+
+
+class StreamingMeter(LinkMeter):
+    """Left in link mode (the app killed while starting the live view): it
+    streams records, with commas and negative readings, around its replies."""
+    REC = b"\x1eR,41,VOLT,0,10,-1.2345000E-03\r\n\x1eD,-1.234,mV DC,AUTO 50 mV,\r\n"
+
+    def write(self, b):
+        self.out += self.REC
+        super().write(b)
+        self.out += self.REC
+
+    def read(self, n):
+        if not self.out:
+            self.out += self.REC
+        return super().read(n)
+
+
 class Silent:
     def __init__(self):
         self.sent = []
@@ -313,26 +340,33 @@ class Dialogs(unittest.TestCase):
     def tearDown(self):
         self.root.destroy()
 
-    def answer(self, typed, press="ok"):
+    def answer(self, press, key=None):
         def act():
             import tkinter as tk
             tops = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)]
             self.assertEqual(len(tops), 1, "the prompt did not open")
             d = tops[0]
             self.assertTrue(d.winfo_viewable(), "the prompt is not visible")
-            d.entry.insert(0, typed)
-            (d.ok if press == "ok" else d.cancel).invoke()
+            self.assertEqual(d.go.cget("text"), "Install")       # the action, by name
+            if key:
+                d.event_generate(key)
+                self.root.after(100, lambda: d.winfo_exists() and d.cancel.invoke())
+            else:
+                (d.go if press == "go" else d.cancel).invoke()
         self.root.after(300, act)
-        return oi.ask_phrase(self.root, "Install it?", "INSTALL")
+        return oi.ask_confirm(self.root, "Install OpenOWON 0.2.0?", "Install")
 
-    def test_typing_the_phrase_confirms(self):
-        self.assertTrue(self.answer("INSTALL"))
-
-    def test_anything_else_does_not(self):
-        self.assertFalse(self.answer("install please"))
+    def test_the_named_button_confirms(self):
+        self.assertTrue(self.answer("go"))
 
     def test_cancel_does_not(self):
-        self.assertFalse(self.answer("INSTALL", press="cancel"))
+        self.assertFalse(self.answer("cancel"))
+
+    def test_return_alone_does_not(self):        # erasing the meter takes a click, not a stray Enter
+        self.assertFalse(self.answer(None, key="<Return>"))
+
+    def test_nothing_to_type(self):
+        self.assertFalse(hasattr(oi, "ask_phrase"))
 
 
 class Display(unittest.TestCase):
@@ -372,6 +406,169 @@ class Display(unittest.TestCase):
             finally:
                 oi.HOME = Path.home()
         self.assertFalse(any(str(Path(d)) in s for s in said), said)
+
+
+class PortLabels(unittest.TestCase):
+    """The meter's port: the Link's C3 (Espressif) where it replaced the USB
+    board, else the stock CH340; listed first, and said so."""
+    def test_the_link_comes_first_and_is_named(self):
+        ports = [oi.port_entry(0x1234, "/dev/x", "Other"),
+                 oi.port_entry(0x1A86, "/dev/b", "USB Serial"),
+                 oi.port_entry(0x303A, "/dev/a", "USB JTAG/serial debug unit")]
+        ports.sort()
+        self.assertEqual([p[1] for p in ports], ["/dev/a", "/dev/b", "/dev/x"])
+        self.assertIn("OpenOWON Link", ports[0][2])
+        self.assertIn("meter?", ports[1][2])
+        self.assertNotIn("meter", ports[2][2])
+
+
+class LinkReady(unittest.TestCase):
+    """The Live view needs link mode in the meter's firmware: one harmless
+    query decides, and the answer says what to do."""
+    def test_link_firmware_is_ready(self):
+        c = Clock()
+        ok, why = installer(LinkMeter(c), c).link_ready()
+        self.assertTrue(ok, why)
+
+    def test_older_openowon_needs_an_update(self):
+        c = Clock()
+        ok, why = installer(OurMeter(c), c).link_ready()
+        self.assertFalse(ok)
+        self.assertIn("0.2.0", why)
+
+    def test_stock_needs_openowon(self):
+        c = Clock()
+        m = StockMeter(c)
+        ok, why = installer(m, c).link_ready()
+        self.assertFalse(ok)
+        self.assertIn("OpenOWON", why)
+        self.assertEqual([x.strip() for x in m.sent], [b"*IDN?"])    # nothing else to stock
+
+    def test_no_meter(self):
+        c = Clock()
+        ok, why = installer(Silent(), c).link_ready()
+        self.assertFalse(ok)
+        self.assertIn("didn't answer", why)
+
+
+class LiveViewOnALink(unittest.TestCase):
+    """Through a Link's USB the C3 keeps the meter's readings for its own
+    page, so the Live view sends the owner to that page instead. The C3's
+    USB serial number is its MAC; the page's default name ends in its last
+    two bytes (ws_default_name)."""
+    def test_address_from_the_c3s_serial_number(self):
+        self.assertEqual(oi.link_page_url("EC:D6:1B:B7:86:E0"), "http://openowon-86e0.local/")
+
+    def test_no_address_without_a_mac(self):
+        self.assertIsNone(oi.link_page_url(None))
+        self.assertIsNone(oi.link_page_url("not a mac"))
+
+    def test_text_names_the_page_and_where_the_meter_shows_it(self):
+        t = oi.live_on_link_text("http://openowon-86e0.local/")
+        self.assertIn("http://openowon-86e0.local/", t)
+        self.assertIn("WI-FI SETUP", t)
+
+    def test_text_without_an_address(self):
+        t = oi.live_on_link_text(None)
+        self.assertIn("WI-FI SETUP", t)
+        self.assertNotIn("None", t)
+
+
+class LiveViewFiles(unittest.TestCase):
+    """The Live view's page and bridge are found (from a clone here; the
+    packaged app has them under web/ and scripts/)."""
+    def test_page_and_bridge(self):
+        self.assertTrue((oi.web_dir() / "index.html").is_file())
+        lb = oi.bridge_module()
+        self.assertTrue(hasattr(lb, "LiveServer") and hasattr(lb, "SerialMeter"))
+
+    def test_make_live_serves_the_page(self):
+        lb = oi.bridge_module()
+        m = lb.SimMeter()
+        m.close = lambda: None
+        srv = oi.make_live(None, meter=m)
+        try:
+            url = srv.start()
+            import urllib.request
+            self.assertIn(b"OpenOWON Link", urllib.request.urlopen(url, timeout=5).read())
+        finally:
+            srv.stop()
+
+
+class StillStreaming(unittest.TestCase):
+    """A meter still streaming link records is still recognised."""
+    def test_identify_skips_records(self):
+        c = Clock()
+        kind, idn = installer(StreamingMeter(c), c).identify()
+        self.assertEqual(kind, "openowon")
+        self.assertIn("OpenOWON", idn)
+
+    def test_link_ready_skips_records(self):
+        c = Clock()
+        ok, why = installer(StreamingMeter(c), c).link_ready()
+        self.assertTrue(ok, why)
+
+
+class FlashLink(unittest.TestCase):
+    """Flash Link writes the OpenOWON Link image to an ESP32-C3 over its own
+    USB, and never to anything else."""
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.img = Path(self.tmp.name) / "OpenOWON-Link-0.2.0-c3-full.bin"
+        self.img.write_bytes(b"\xe9" + bytes(4095))
+        self.calls, self.said = [], []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_ok(self, argv):
+        self.calls.append(list(argv))
+
+    def test_refuses_non_espressif(self):
+        for vid in (0x1A86, None, 0x0403):                 # CH340 (the meter's board), unknown, FTDI
+            with self.assertRaises(oi.UpdateError) as e:
+                oi.flash_link("/dev/x", vid, self.img, self.said.append, run=self.run_ok)
+            self.assertIn("ESP32-C3", str(e.exception))
+        self.assertEqual(self.calls, [])
+
+    def test_args(self):
+        oi.flash_link("/dev/cu.usbmodem3101", 0x303A, self.img, self.said.append, run=self.run_ok)
+        self.assertEqual(self.calls, [["--chip", "esp32c3", "--port", "/dev/cu.usbmodem3101",
+                                       "--baud", "460800", "write-flash", "0x0", str(self.img)]])
+
+    def test_says_wifi_settings_are_erased(self):
+        oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=self.run_ok)
+        self.assertIn("Wi-Fi settings are erased", " ".join(self.said))
+
+    def test_says_how_to_set_up_wifi_again(self):     # the owner was left guessing (2026-12-06)
+        oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=self.run_ok)
+        said = " ".join(self.said)
+        self.assertIn("Utility → WI-FI SETUP", said)
+        self.assertIn("OpenOWON-Setup-", said)
+
+    def test_esptool_error(self):
+        def boom(argv):
+            raise RuntimeError("Failed to connect to ESP32-C3")
+        with self.assertRaises(oi.UpdateError) as e:
+            oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=boom)
+        self.assertIn("Failed to connect", str(e.exception))
+
+    def test_esptool_exit(self):
+        def bye(argv):
+            raise SystemExit(2)
+        with self.assertRaises(oi.UpdateError):
+            oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=bye)
+
+    def test_not_an_esp_image(self):
+        self.img.write_bytes(b"\x00" * 4096)
+        with self.assertRaises(oi.UpdateError):
+            oi.flash_link("/dev/x", 0x303A, self.img, self.said.append, run=self.run_ok)
+        self.assertEqual(self.calls, [])
+
+    def test_bundled_link(self):
+        self.assertEqual(oi.bundled_link(self.tmp.name), self.img)
+        self.assertIsNone(oi.bundled_link(Path(self.tmp.name) / "nowhere"))
 
 
 class PortErrors(unittest.TestCase):

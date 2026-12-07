@@ -53,6 +53,7 @@ chip is readout-protected, so SWD can identify it and nothing more
 | `docs/readout-protection.md` | **our meter is protected**: what that blocks, what is recoverable, why serial |
 | `docs/hardware.md` | board-level notes |
 | `docs/bootloader.md` | **OWON's bootloader, read off the meter**: panel init, what an update erases |
+| `docs/link.md` | **OpenOWON Link**: the ESP32-C3 front end (B42): state, bench steps, safety, where each part is tested |
 
 ---
 
@@ -152,7 +153,9 @@ symbols ported (`docs/firmware-versions.md`).
 | **All of day 1** (probe, backups, serial dump, port symbols) | `./scripts/bench-day1.sh [serial]` | No |
 | Factory record over serial (stock meter) | `./scripts/serial-dump.py <port>` | No |
 | **Install over serial** through OWON's bootloader (area 5 only; `--stock` with OWON's file, `--no-way-back` for a first install without it, `--stock-gone --reset` for updates) | `! ./scripts/serial-update.py <port> <img> --stock-gone` (add `--confirm INSTALL` without a TTY; `--reset` reboots our running firmware into the bootloader, no button) | **YES** |
-| **Installer app** (issue #3): the same install, back up and restore stock behind buttons; built for Windows, macOS and Linux per release by `.github/workflows/installer.yml`, with no OWON image inside (the user chooses stock) | `scripts/openowon-installer.py` (`--smoke`: start and close) | **YES** (its Install/Restore) |
+| **Installer app** (issue #3): the same install, back up and restore stock behind buttons; built for Windows, macOS and Linux per release by `.github/workflows/installer.yml`, with no OWON image inside (the user chooses stock); **Live view**: the Link page over USB in the browser (needs link mode, OpenOWON 0.2.0); **Flash Link**: the bundled Link image onto an ESP32-C3 (Espressif ports only) | `scripts/openowon-installer.py` (`--smoke`: start, serve the live view once, report the Link image and esptool, close) | **YES** (its Install/Restore) |
+| **Link release images** (ESP32-C3: full image for a first flash, update image for the page) | `make link-release` → `build/link/` | No |
+| Flash an ESP32-C3 on the bench (Espressif ports only) | `scripts/link-flash.sh <port>` | the C3 only |
 | Read the bootloader from our `xdm1241-serial` build | `./scripts/read-boot.py <port>` | No |
 | Install the one-pack **flash dumper** (no way back to stock: OWON won't supply V4.x) | `! ./scripts/serial-update.py <port> .pio/build/xdm1241-dumper/firmware.bin --dumper` | **YES** |
 | Read all 256 KB from the dumper; report survivors + calibration check | `./scripts/read-boot.py <port> --all` | No |
@@ -233,11 +236,17 @@ symbols/         recovered addresses
 firmware/        stock images (V2.1.2, V4.7.0, V4.9.1) + catalog + watch-state.md
 docs/            all findings
 docs/photos/     board photographs (metadata stripped)
+hardware/        the Link's 3D-printed holder (STL; CAD source on Onshape)
 docs/manual/     user manual: not committed (README says where to get it)
 backups/         verified chip dumps, committed in this private repo only (OWON's code; the public repo is a squashed export without them)
 tools/           host UI renderer (`make ui`), meter simulator (`make sim`)
 scenarios/       simulator scripts; each `expect` is a check
 attic/extension/ code-cave patch path — not the chosen route, still builds
+esp32/           OpenOWON Link (B42, docs/link.md): the ESP32-C3 inside the meter.
+                 lib/ portable, host-tested (test/test_link_*); src/ ESP-IDF glue
+                 (make link-fw, needs ~6 GB for ESP-IDF); web/ the page (no build
+                 step; scripts/test-web.sh). scripts/link-bridge.py serves the page
+                 from this Mac against the meter, build/meter-pipe or --sim
 ```
 
 ---
@@ -287,7 +296,7 @@ PT1000 on the confirmed ohms rows). Plus everything stock never had
 (`README.md`, `docs/features.md`). Per-test results and dates:
 `docs/test-plan.md` "Where things stand"; the AFE rows: `docs/afe-table.md`.
 
-The meter runs **the OpenOWON 0.1.2 code** (a local build installed 2026-12-04 with the installer app, an update over OpenOWON, so it still calls itself 0.1.1; continuity (#2) and the Model row (#4) checked by the owner), left on DC volts. The meter's port changes between USB sockets (`/dev/cu.usbserial-210` on 2026-12-03); another adapter on this Mac shows as `/dev/cu.usbserial-83430`, so check `*IDN?` before installing. From stock, switch the meter **off** before the installer starts. Stock V4.9.1 sends nothing back to `start` (measured); `serial-update.py` ignores any answer in words (our status line holds 7s) and keeps calling. One install stopped at the area byte (bootloader answered, then silent; cause not reproduced, probably power). The area ack takes ~2.5 s: the bootloader erases there.
+**0.2.0 is released** (2026-12-07: saved readings, steady decimal point, F5 key, click volume, the OpenOWON Link with its 3D-printed holder in `hardware/`). The meter runs **`OpenOWON-0.2.0-rc7`** (meter code identical to 0.2.0 apart from the version string), installed **through the Link's C3** (`/dev/cu.usbmodem3101`, `--stock-gone --reset`, no power button); the C3, fitted in place of the CH340 board in the printed holder, runs `link-0.2.0-rc9` (it reclaims the meter by itself after an install, and after link mode is switched off). The meter had no application from 2026-12-04 to 2026-12-06 (the first install through the C3 erased it and stopped at pack 1); it was recovered through the CH340 (`/dev/cu.usbserial-210`). A partly unplugged battery-board-to-digital-board cable caused that day's failed C3 attempts: check it first after the case has been open. The meter's port changes between USB sockets (`/dev/cu.usbserial-210` on 2026-12-03); another adapter on this Mac shows as `/dev/cu.usbserial-83430`, so check `*IDN?` before installing. From stock, switch the meter **off** before the installer starts. Stock V4.9.1 sends nothing back to `start` (measured); `serial-update.py` ignores any answer in words (our status line holds 7s) and keeps calling. One install stopped at the area byte (bootloader answered, then silent; cause not reproduced, probably power). The area ack takes ~2.5 s: the bootloader erases there.
 
 Open, roughly in priority order (`docs/backlog.md` has the rest):
 

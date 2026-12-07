@@ -3,10 +3,12 @@
 | Range | Contents |
 | --- | --- |
 | 0x08000000-0x080027FF | OWON bootloader - **kept**; it initialises the panel |
-| 0x08002800-0x0802FFFF | our application (`linker/app.ld`, 182 KB; about 75 KB used) |
+| 0x08002800-0x0802F7FF | our application (`linker/app.ld`): 18 of the bootloader's 10,240-byte packs, 184,320 bytes (180,780 used at 0.2.0); the linker fails past it. Code that isn't time-critical is built `-Os` in an `-O2` build |
 | 0x08030000-0x0803A7FF | our data log (`lib/datalog`, 21 pages, 10,668 readings) |
 | 0x0803A800-0x0803B7FF | user calibration (`lib/app/ucal`, two store pages, B31) |
-| 0x0803B800-0x0803D7FF | our settings (`lib/store`, first two pages) |
+| 0x0803B800-0x0803C7FF | our settings (`lib/store`, two pages) |
+| 0x0803C800-0x0803CFFF | saved readings (`lib/savelist`, one page, 169 readings; 0.2.0) |
+| 0x0803D000-0x0803D7FF | OWON's bootloader state page (`bootloader.md`) - never ours; the HAL refuses it |
 | 0x0803D800-0x0803FFFF | stock log / prefs / factory calibration - never erased |
 
 - **Clock:** `SystemInit` is built with `__SYSTEM_CLOCK_IRC8M` (8 MHz internal);

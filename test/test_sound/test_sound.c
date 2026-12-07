@@ -34,9 +34,9 @@ static void test_defaults_are_stock_like(void)
 
 static void test_classic_click_is_a_square_30_ms(void)
 {
-    sound_play(&s, SND_CLICK, 1000);
-    TEST_ASSERT_EQUAL_UINT8(100, level_at(1000));
-    TEST_ASSERT_EQUAL_UINT8(100, level_at(1029));
+    sound_play(&s, SND_CLICK, 1000);                        /* at CLICK VOLUME */
+    TEST_ASSERT_EQUAL_UINT8(SND_CLICK_DEFAULT, level_at(1000));
+    TEST_ASSERT_EQUAL_UINT8(SND_CLICK_DEFAULT, level_at(1029));
     TEST_ASSERT_EQUAL_UINT8(0, level_at(1030));
     TEST_ASSERT_EQUAL_UINT16(3750, hz_at(1010));             /* a key: 125% of the pitch */
 }
@@ -125,7 +125,7 @@ static void test_click_length_and_short_tails(void)
     TEST_ASSERT_EQUAL_UINT8(40, s.click_ms);
     TEST_ASSERT_EQUAL_INT(SND_CLASSIC, s.style);             /* click length isn't the style */
     sound_play(&s, SND_CLICK, 0);
-    TEST_ASSERT_EQUAL_UINT8(100, level_at(39));
+    TEST_ASSERT_EQUAL_UINT8(SND_CLICK_DEFAULT, level_at(39));
     TEST_ASSERT_EQUAL_UINT8(0, level_at(40));
     sound_style(&s, SND_SOFT);
     for (int i = 0; i < 8; i++) sound_step(&s, 1, +1);       /* release 300 ms */
@@ -192,6 +192,47 @@ static void test_pitch_steps_and_limits(void)
     TEST_ASSERT_EQUAL_UINT16(SND_PITCH_DEFAULT, sound_pitch(&s));
 }
 
+/* CLICK VOLUME (forum #325): key clicks and auto-hold follow it; results don't. */
+static void test_click_follows_click_volume(void)
+{
+    s.click_vol = 30;
+    sound_play(&s, SND_CLICK, 0);
+    TEST_ASSERT_EQUAL_UINT8(30, level_at(5));
+    sound_gate(&s, true, 100);
+    TEST_ASSERT_EQUAL_UINT8(100, level_at(105));             /* continuity: beep volume */
+}
+
+static void test_click_volume_off_is_silent(void)
+{
+    s.click_vol = 0;
+    sound_play(&s, SND_CLICK, 0);
+    TEST_ASSERT_EQUAL_UINT8(0, level_at(5));
+    TEST_ASSERT_FALSE(sound_busy(&s, 5));                    /* nothing playing at all */
+    sound_gate(&s, true, 100);
+    sound_play(&s, SND_CLICK, 110);                          /* a silent click mustn't mute continuity */
+    TEST_ASSERT_EQUAL_UINT8(100, level_at(115));
+    sound_gate(&s, false, 200);
+    sound_play(&s, SND_DIODE, 300);
+    TEST_ASSERT_EQUAL_UINT8(100, level_at(310));
+    sound_play(&s, SND_ALARM, 600);                          /* the 10 A warning never follows it */
+    TEST_ASSERT_EQUAL_UINT8(100, level_at(610));
+}
+
+static void test_hold_follows_click_volume(void)
+{
+    s.click_vol = 50;
+    sound_play(&s, SND_HOLD, 0);
+    TEST_ASSERT_EQUAL_UINT8(50, level_at(10));
+}
+
+static void test_click_volume_default_and_sanitise(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(50, s.click_vol);                 /* the owner's default, 2026-12-06 */
+    s.click_vol = 5;   sound_sanitise(&s); TEST_ASSERT_EQUAL_UINT8(50, s.click_vol);
+    s.click_vol = 0;   sound_sanitise(&s); TEST_ASSERT_EQUAL_UINT8(0, s.click_vol);
+    s.click_vol = 101; sound_sanitise(&s); TEST_ASSERT_EQUAL_UINT8(50, s.click_vol);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -208,5 +249,9 @@ int main(void)
     RUN_TEST(test_pattern_styles);
     RUN_TEST(test_sanitise);
     RUN_TEST(test_pitch_steps_and_limits);
+    RUN_TEST(test_click_follows_click_volume);
+    RUN_TEST(test_click_volume_off_is_silent);
+    RUN_TEST(test_hold_follows_click_volume);
+    RUN_TEST(test_click_volume_default_and_sanitise);
     return UNITY_END();
 }

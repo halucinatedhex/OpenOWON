@@ -37,6 +37,12 @@ ghidra/out/
 
 # Raw footage for the highlight reel (scripts/reel.py): too big for git.
 footage/
+# OpenOWON Link (ESP32): build output and the generated page bundle
+esp32/.pio/
+esp32/data/
+esp32/sdkconfig.*
+!esp32/sdkconfig.defaults
+esp32/managed_components/
 
 # Chip dumps: local only in this repo.
 backups/*

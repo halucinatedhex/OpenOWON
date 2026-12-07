@@ -52,7 +52,7 @@ typedef struct {
     int      cur_slot;
 } store_t;
 
-/* Our pages: the first two of 0x0803B800-0x0803D7FF (linker/app.ld). */
+/* Our pages: 0x0803B800-0x0803C7FF (linker/app.ld); 0x0803D000 above is the bootloader's. */
 #define STORE_PAGE0 0x0803B800u
 #define STORE_PAGE1 0x0803C000u
 

@@ -24,16 +24,22 @@ serial-dump.py's. So the same rules hold:
   - updating needs the meter to answer *IDN? as OpenOWON, and then needs no
     power cycle (DIAG:RESET); stock is sent nothing but *IDN? and the
     read-only INT:TXT;
-  - you type INSTALL before anything is written.
+  - you confirm, with a button named for what it does, before anything is
+    written.
 """
 import hashlib
 import importlib.util
 import queue
 import re
 import struct  # noqa: F401  (bundled for serial-update.py)
+# The bridge (link-bridge.py) is loaded at run time, so PyInstaller can't see
+# its imports: name them here so the packaged app carries them.
+import argparse, asyncio, base64, math, random  # noqa: E401,F401
+import urllib.request  # noqa: F401  (the --smoke check of the live view)
 import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -59,6 +65,7 @@ UpdateError = su.UpdateError
 STOCK_NAME = "XDM1041_OS_V4.9.1_20260111.bin"
 STOCK_V491_SHA256 = "735492f5b90ac7dee63bcb255e43d63a289aefd17c0b885c4a57bb715576f08b"   # firmware/README.md
 CH340_VID = 0x1A86
+ESPRESSIF_VID = 0x303A      # the OpenOWON Link's C3, where it replaced the USB board (docs/link.md)
 HOME = Path.home()
 
 
@@ -179,13 +186,33 @@ class Installer:
         """("openowon" | "stock" | "none", the *IDN? reply). Sends only *IDN?."""
         self.port.read(65536)                       # a heartbeat, stale output
         self.port.write(b"*IDN?\r\n")
+        # A meter left in link mode streams records (0x1E-framed, full of
+        # commas) around the reply: never take one for it.
+        replies = lambda g: [ln for ln in g.split(b"\n") if b"\x1e" not in ln]
         got = self._collect(timeout, lambda g: su.ours(g) or
-                            any(b"," in ln for ln in g.split(b"\n")[:-1]))
-        line = next((ln.strip() for ln in got.split(b"\n") if b"," in ln), b"")
+                            any(b"," in ln for ln in replies(g)[:-1]))
+        line = next((ln.strip() for ln in replies(got) if b"," in ln), b"")
         text = line.decode("ascii", "replace")
         if su.ours(got):
             return "openowon", text
         return ("stock", text) if line else ("none", "")
+
+    def link_ready(self, timeout=2.0):
+        """(ok, why): can the Live view run? It needs OpenOWON with link mode
+        (0.2.0 on), which answers `MARK 1` to `SYST:LINK:MARK? 1`. Stock is
+        sent nothing but *IDN?."""
+        kind, idn = self.identify()
+        if kind == "none":
+            return False, "the meter didn't answer: check the port and that it is on"
+        if kind == "stock":
+            return False, "the live view needs OpenOWON on the meter (Install first)"
+        self.port.read(65536)
+        self.port.write(b"SYST:LINK:MARK? 1\r\n")
+        got = self._collect(timeout, lambda g: b"MARK 1" in g)   # older firmware: no answer
+        if b"MARK 1" in got:
+            return True, ""
+        return False, ("this OpenOWON has no live view: update the meter to "
+                       "OpenOWON 0.2.0 or later (Install)")
 
     def backup(self, dest):
         """Save the meter's calibration under dest/serial-<time>/ and return
@@ -278,10 +305,12 @@ def choose_port(ports, current):
     return devices.index(current) if current in devices else 0
 
 
-def ask_phrase(parent, message, phrase):
-    """A modal prompt: True only if `phrase` is typed and OK pressed. Our own
-    rather than tkinter.simpledialog, which fails on Tk 9 under macOS
-    (it calls ::tk::unsupported::MacWindowStyle, gone in Tk 9)."""
+def ask_confirm(parent, message, action):
+    """A modal question with Cancel and a button named for the action
+    ("Install", "Put stock back"): True only if that button is clicked.
+    Nothing to type, and Return doesn't confirm: erasing the meter's
+    application takes a deliberate click. Our own rather than
+    tkinter.simpledialog, which fails on Tk 9 under macOS."""
     import tkinter as tk
     from tkinter import ttk
     d = tk.Toplevel(parent)
@@ -289,26 +318,22 @@ def ask_phrase(parent, message, phrase):
     if parent.winfo_viewable():
         d.transient(parent)
     result = {"ok": False}
-    body = ttk.Frame(d, padding=12)
+    body = ttk.Frame(d, padding=14)
     body.pack(fill="both", expand=True)
-    ttk.Label(body, text=f"{message}\n\nType {phrase} to continue:", wraplength=380,
-              justify="left").pack(anchor="w")
-    d.entry = ttk.Entry(body, width=24)
-    d.entry.pack(anchor="w", pady=8)
+    ttk.Label(body, text=message, wraplength=400, justify="left").pack(anchor="w")
     row = ttk.Frame(body)
-    row.pack(anchor="e")
+    row.pack(anchor="e", pady=(12, 0))
 
-    def ok(*_):
-        result["ok"] = d.entry.get().strip() == phrase
+    def go():
+        result["ok"] = True
         d.destroy()
 
     def cancel(*_):
         d.destroy()
-    d.ok = ttk.Button(row, text="OK", command=ok, default="active")
-    d.cancel = ttk.Button(row, text="Cancel", command=cancel)
-    d.cancel.pack(side="right", padx=4)
-    d.ok.pack(side="right")
-    d.bind("<Return>", ok)
+    d.go = ttk.Button(row, text=action, command=go)
+    d.cancel = ttk.Button(row, text="Cancel", command=cancel, default="active")
+    d.go.pack(side="right")
+    d.cancel.pack(side="right", padx=6)
     d.bind("<Escape>", cancel)
     d.protocol("WM_DELETE_WINDOW", cancel)
     d.update_idletasks()
@@ -318,21 +343,148 @@ def ask_phrase(parent, message, phrase):
         d.geometry(f"+{max(x, 0)}+{max(y, 0)}")
     d.deiconify()
     d.lift()
-    d.entry.focus_set()
-    # No grab_set: on macOS (Tk 9) a grabbed dialog ignored clicks on OK
-    # while typing still reached it (owner, 2026-12-04). The window's own
-    # buttons are held off by the caller instead.
+    d.cancel.focus_set()
+    # No grab_set: on macOS (Tk 9) a grabbed dialog ignored clicks on its
+    # buttons (owner, 2026-12-04). The window's own buttons are held off by
+    # the caller instead.
     d.wait_window()
     return result["ok"]
 
+def port_entry(vid, device, description):
+    """(rank, device, label): the Link's C3 first, then CH340s (the stock USB
+    board), then anything else."""
+    if vid == ESPRESSIF_VID:
+        return (0, device, f"{device}  {description}  (meter, OpenOWON Link)")
+    if vid == CH340_VID:
+        return (1, device, f"{device}  {description}  (meter?)")
+    return (2, device, f"{device}  {description}")
+
+
+# ---- Flash Link: the OpenOWON Link firmware onto its ESP32-C3 -----------------
+
+def bundled_link(root=None):
+    """The Link's full image shipped with this installer (or built in a clone:
+    build/link/), if any."""
+    dirs = [Path(root)] if root else ([ROOT] if FROZEN else [ROOT, ROOT / "build" / "link"])
+    for d in dirs:
+        found = sorted(d.glob("OpenOWON-Link-*-c3-full.bin")) if d.is_dir() else []
+        if found:
+            return found[-1]
+    return None
+
+
+def port_vid(device):
+    """The USB vendor ID of a port, looked up now (None if unknown or gone)."""
+    from serial.tools import list_ports as lp
+    return next((p.vid for p in lp.comports() if p.device == device), None)
+
+
+def port_serial(device):
+    """The USB serial number of a port (the C3's is its MAC), or None."""
+    from serial.tools import list_ports as lp
+    return next((p.serial_number for p in lp.comports() if p.device == device), None)
+
+
+def link_page_url(mac):
+    """The Link page's default address from the C3's MAC "EC:D6:1B:B7:86:E0":
+    openowon-<last two bytes> (esp32/lib/wsetup ws_default_name). None if
+    it isn't a MAC."""
+    parts = (mac or "").split(":")
+    if len(parts) != 6 or not all(len(p) == 2 and all(c in "0123456789abcdefABCDEF" for c in p)
+                                  for p in parts):
+        return None
+    return f"http://openowon-{parts[4].lower()}{parts[5].lower()}.local/"
+
+
+def live_on_link_text(url):
+    """What the Live view says on a Link's port: through the Link's USB the
+    C3 keeps the meter's readings for its own page, so that page is the live
+    view."""
+    where = (f"Its page is the live view: {url}\n(unless you renamed it). "
+             if url else "Its page is the live view. ")
+    return ("This port is an OpenOWON Link. " + where +
+            "The meter shows the address in Utility → WI-FI SETUP; open it on any "
+            "computer or phone on the same Wi-Fi.\n\n"
+            "Live view here is for meters without a Link, over the meter's own USB board.")
+
+
+def flash_link(device, vid, image_path, say, run=None):
+    """Write the Link's full image at 0x0 of an ESP32-C3, over the C3's own USB.
+    Only an Espressif port (the C3's USB-Serial/JTAG), and esptool's
+    --chip esp32c3 refuses any other chip: nothing here can reach the meter."""
+    if vid != ESPRESSIF_VID:
+        raise UpdateError("that port isn't an ESP32-C3's own USB (Espressif): choose the "
+                          "Link's port, listed as \"(meter, OpenOWON Link)\"")
+    image_path = Path(image_path)
+    try:
+        head = image_path.read_bytes()[:1]
+    except OSError as e:
+        raise UpdateError(f"can't read {image_path.name}: {e}")
+    if head != b"\xe9":
+        raise UpdateError(f"{image_path.name} isn't an ESP32 image")
+    if run is None:
+        import esptool
+        run = esptool.main
+    argv = ["--chip", "esp32c3", "--port", device, "--baud", "460800",
+            "write-flash", "0x0", str(image_path)]
+    say(f"Flashing {image_path.name} to the ESP32-C3 on {device}...")
+    import contextlib
+    import io
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            run(argv)
+    except SystemExit as e:
+        if e.code not in (0, None):
+            raise UpdateError(f"esptool stopped ({e.code}): " + out.getvalue()[-300:].strip())
+    except Exception as e:                                  # noqa: BLE001 (esptool's FatalError and friends)
+        raise UpdateError(f"esptool: {e}")
+    finally:
+        for line in out.getvalue().splitlines()[-12:]:
+            if line.strip():
+                say(line.rstrip())
+    say("Done. The Link restarts with the new firmware. Its Wi-Fi settings are erased, "
+        "so it starts its own setup network (OpenOWON-Setup-…) for you to set Wi-Fi up again:")
+    say("  1. On the meter: Utility → WI-FI SETUP shows that network's name, password and a QR code.")
+    say("  2. Join it from your phone (scan the QR code) and keep the phone near the meter.")
+    say("  3. The setup page opens (or go to http://192.168.4.1/): choose your network and its password.")
+    say("  The Link then joins your network and the page is back at http://<name>.local/.")
+
+
+# ---- the live view: the Link page over USB, in the browser ------------------
+
+def web_dir():
+    """The Link page: esp32/web in a clone, web/ in the packaged app."""
+    return ROOT / "web" if FROZEN else HERE.parent / "esp32" / "web"
+
+
+def bridge_module():
+    return _load("link_bridge", "link-bridge.py")
+
+
+def live_check(device):
+    """(ok, why): open the port, ask whether the meter has link mode, close."""
+    import serial
+    try:
+        port = serial.Serial(device, su.BAUD, timeout=0.05)
+    except (OSError, serial.SerialException) as e:
+        return False, port_error_hint(e, device)
+    with port:
+        port.reset_input_buffer()
+        return Installer(port, say=lambda t: None).link_ready()
+
+
+def make_live(device, meter=None):
+    """The live view's server (not started) on the meter's port."""
+    lb = bridge_module()
+    return lb.LiveServer(meter or lb.SerialMeter(device), web=web_dir())
+
 
 def list_ports():
-    """[(device, label)], CH340s (the meter's USB chip) first."""
+    """[(device, label)], the meter's likely ports first."""
     from serial.tools import list_ports as lp
-    ports = list(lp.comports())
-    ports.sort(key=lambda p: (p.vid != CH340_VID, p.device))
-    return [(p.device, f"{p.device}  {p.description}" +
-             ("  (meter?)" if p.vid == CH340_VID else "")) for p in ports]
+    ports = sorted(port_entry(p.vid, p.device, p.description) for p in lp.comports())
+    return [(d, label) for _, d, label in ports]
 
 
 def run_gui(smoke_ms=0):
@@ -350,7 +502,7 @@ def run_gui(smoke_ms=0):
     root.title("OpenOWON Installer")
     root.minsize(640, 520)
     events = queue.Queue()
-    state = {"busy": False, "image": None, "image_name": None, "stock": None,
+    state = {"busy": False, "image": None, "image_name": None, "stock": None, "live": None,
              "backup_dir": default_backup_dir()}
 
     def post(kind, *args):
@@ -388,7 +540,11 @@ def run_gui(smoke_ms=0):
 
     meter_var = tk.StringVar(value="Meter: not checked")
     ttk.Label(frm, textvariable=meter_var).grid(row=1, column=1, sticky="w", **pad)
-    ttk.Button(frm, text="Check meter", command=lambda: start("identify")).grid(row=1, column=2, **pad)
+    meter_btns = ttk.Frame(frm)
+    meter_btns.grid(row=1, column=2, **pad)
+    ttk.Button(meter_btns, text="Check meter", command=lambda: start("identify")).pack(side="left")
+    live_btn = ttk.Button(meter_btns, text="Live view", command=lambda: start("live"))
+    live_btn.pack(side="left", padx=(6, 0))
 
     sep = lambda r: ttk.Separator(frm).grid(row=r, column=0, columnspan=3, sticky="ew", pady=6)
     sep(2)
@@ -461,13 +617,27 @@ def run_gui(smoke_ms=0):
             set_stock(Path(f))
     ttk.Button(frm, text="Choose…", command=choose_stock).grid(row=10, column=2, **pad)
 
+    sep(11)
+    ttk.Label(frm, text="3. OpenOWON Link flash (optional)", font=("", 11, "bold")).grid(row=12, column=0, columnspan=2, sticky="w", **pad)
+    ttk.Button(frm, text="Flash Link…", command=lambda: start("flash_link")).grid(row=12, column=2, **pad)
+    link_img = bundled_link()
+    link_var = tk.StringVar(value=(
+        "A hardware mod: the OpenOWON Link is an ESP32-C3 board you fit in place of the "
+        "meter's USB board, so the meter is on your Wi-Fi (docs/link.md). Skip this if you "
+        "haven't built one.\n\n"
+        "Flash Link writes the Link's whole firmware over its own USB port: for a new Link, or "
+        "one that won't start. It erases the Link's Wi-Fi settings. To update a Link that "
+        "works, use its page instead (⚙ → Firmware): that keeps Wi-Fi.\n\n"
+        + (f"Carries {link_img.name}." if link_img else "This installer carries no Link firmware.")))
+    ttk.Label(frm, textvariable=link_var, wraplength=440, justify="left").grid(row=13, column=0, columnspan=3, sticky="w", **pad)
+
     attn_var = tk.StringVar()
-    ttk.Label(frm, textvariable=attn_var, font=("", 14, "bold"), foreground="#b45309").grid(row=11, column=0, columnspan=3, sticky="w", **pad)
+    ttk.Label(frm, textvariable=attn_var, font=("", 14, "bold"), foreground="#b45309").grid(row=14, column=0, columnspan=3, sticky="w", **pad)
     bar = ttk.Progressbar(frm, maximum=1, value=0)
-    bar.grid(row=12, column=0, columnspan=3, sticky="ew", **pad)
+    bar.grid(row=15, column=0, columnspan=3, sticky="ew", **pad)
     logbox = tk.Text(frm, height=10, state="disabled", wrap="word")
-    logbox.grid(row=13, column=0, columnspan=3, sticky="nsew", **pad)
-    frm.rowconfigure(13, weight=1)
+    logbox.grid(row=16, column=0, columnspan=3, sticky="nsew", **pad)
+    frm.rowconfigure(16, weight=1)
 
     def log(text):
         logbox.configure(state="normal")
@@ -475,17 +645,22 @@ def run_gui(smoke_ms=0):
         logbox.see("end")
         logbox.configure(state="disabled")
 
-    def confirm(what):
+    def confirm(what, action):
         state["busy"] = True                   # the other buttons wait for the prompt
         try:
-            return ask_phrase(root, f"{what}\n\nThe bootloader erases the meter's application "
-                                "first: OpenOWON's settings and recordings go with it. "
-                                "Calibration is never written.", "INSTALL")
+            return ask_confirm(root, f"{what}\n\nThe bootloader erases the meter's application "
+                               "first: OpenOWON's settings, recordings and saved readings go with it. "
+                               "Calibration is never written.", action)
         finally:
             state["busy"] = False
 
     def start(job):
         if state["busy"]:
+            return
+        if job == "live" and state["live"]:          # the button says Stop live view
+            srv, state["live"] = state["live"], None
+            state["busy"] = True
+            threading.Thread(target=lambda: post("live_stopped", False, srv.stop()), daemon=True).start()
             return
         i = port_box.current()
         if i < 0:
@@ -497,7 +672,7 @@ def run_gui(smoke_ms=0):
             if state["image"] is None:
                 messagebox.showinfo("Image", "Choose an OpenOWON .bin first.")
                 return
-            if not confirm(f"Install {state['image_name']}?"):
+            if not confirm(f"Install {state['image_name']} on the meter?", "Install"):
                 return
             args = {"img": state["image"], "calibration": find_backup(state["backup_dir"]),
                     "way_back": state["stock"]}
@@ -506,16 +681,74 @@ def run_gui(smoke_ms=0):
                 messagebox.showinfo("Stock image", "Choose the stock image first "
                                     "(XDM1041_OS_V4.9.1_20260111.bin; docs/install.md says where to get it).")
                 return
-            if not confirm("Put OWON's stock firmware back?"):
+            if not confirm("Put OWON's stock firmware back on the meter?", "Put stock back"):
                 return
             args = {"img": state["stock"], "restore": True}
+        elif job == "flash_link":
+            if link_img is None:
+                messagebox.showinfo("Link firmware", "This installer carries no Link image.")
+                return
+            if port_vid(device) != ESPRESSIF_VID:
+                messagebox.showinfo("Port", "Choose the Link's own USB port: it is listed as "
+                                    "\"(meter, OpenOWON Link)\". The meter itself is never flashed here.")
+                return
+            if not ask_confirm(root, f"Write {link_img.name} to the Link's ESP32-C3 on {device}?\n\n"
+                               "• It replaces the Link's whole firmware and erases its Wi-Fi settings. "
+                               "Afterwards you set Wi-Fi up again from the meter (Utility → WI-FI SETUP); "
+                               "this window says how.\n"
+                               "• The meter is not touched, and keeps running.\n"
+                               "• Close any other program using this port first (another installer "
+                               "window, a serial monitor, the live view elsewhere): two at once corrupt "
+                               "the transfer.\n\n"
+                               "Only updating? The page's ⚙ → Firmware keeps the Wi-Fi settings.",
+                               "Flash Link"):
+                return
+            args = {"img": link_img}
+        elif job == "live" and port_vid(device) == ESPRESSIF_VID:
+            url = link_page_url(port_serial(device))
+            if url is None:
+                messagebox.showinfo("Live view", live_on_link_text(None))
+            elif messagebox.askyesno("Live view", live_on_link_text(url) + "\n\nOpen the Link's page now?"):
+                webbrowser.open(url)
+            return
         state["busy"] = True
         bar.configure(value=0)
         attn_var.set("")
+        if job == "live":
+            threading.Thread(target=live_work, args=(device,), daemon=True).start()
+            return
         threading.Thread(target=work, args=(job, device, args), daemon=True).start()
+
+    def live_work(device):
+        try:
+            ok, why = live_check(device)
+            if not ok:
+                post("error", "live", why)
+                return
+            srv = make_live(device)
+            post("live", srv, srv.start())
+        except Exception as e:                            # noqa: BLE001
+            post("error", "live", f"{type(e).__name__}: {e}")
 
     def work(job, device, args):
         import serial                                     # pyserial
+        srv, state["live"] = state["live"], None          # one owner of the port at a time
+        if srv:
+            freed = srv.stop()
+            post("live_stopped", True, freed)     # True: this job carries on
+            if not freed:                          # never two owners of the port
+                post("error", job, "the live view is still letting go of the meter's "
+                                   "port: wait a few seconds and try again")
+                return
+        if job == "flash_link":                    # esptool opens the port itself
+            try:
+                flash_link(device, port_vid(device), args["img"], lambda t: post("log", t))
+                post("done", job)
+            except UpdateError as e:
+                post("error", job, str(e))
+            except Exception as e:                 # noqa: BLE001
+                post("error", job, f"{type(e).__name__}: {e}")
+            return
         try:
             try:
                 port = serial.Serial(device, su.BAUD, timeout=0.05)
@@ -556,10 +789,27 @@ def run_gui(smoke_ms=0):
                     meter_var.set(f"Meter: {args[0]}")
                 elif kind == "backup":
                     show_backup()
+                elif kind == "live":
+                    srv, url = args
+                    state["live"], state["busy"] = srv, False
+                    live_btn.configure(text="Stop live view")
+                    meter_var.set("Meter: live view running")
+                    log(f"Live view: {url} (opened in your browser; Stop live view, or any "
+                        "other button, hands the port back)")
+                    webbrowser.open(url)
+                elif kind == "live_stopped":
+                    another_job, freed = args
+                    live_btn.configure(text="Live view")
+                    if not another_job:
+                        state["busy"] = False
+                    log("Live view stopped: the meter's port is free" if freed else
+                        "Live view is still closing the port; give it a few seconds")
                 elif kind == "done":
                     state["busy"] = False
                     if args[0] in ("install", "restore"):
                         messagebox.showinfo("Done", "Installed. The meter is starting the new firmware.")
+                    elif args[0] == "flash_link":
+                        messagebox.showinfo("Done", "The Link is flashed and restarting.")
                 elif kind == "error":
                     state["busy"] = False
                     attn_var.set("")
@@ -572,6 +822,10 @@ def run_gui(smoke_ms=0):
         root.after(100, pump)
 
     def closing():
+        srv, state["live"] = state["live"], None
+        if srv:                               # release the meter before going
+            srv.stop()
+            state["busy"] = False
         if state["busy"] and not messagebox.askyesno(
                 "Busy", "An operation is running. Quit anyway? (An interrupted install "
                         "can be run again: the bootloader stays.)"):
@@ -602,6 +856,29 @@ def run_gui(smoke_ms=0):
     if smoke_ms:
         print(f"bundled image: {state['image_name']}")
         print(f"stock image: {'chosen' if state['stock'] else 'none (the user chooses it)'}")
+        print(f"live view: page {'found' if (web_dir() / 'index.html').is_file() else 'MISSING'}, "
+              f"bridge {'found' if hasattr(bridge_module(), 'LiveServer') else 'MISSING'}")
+        try:                                  # and it runs: serve the page on localhost, fetch it
+            lb = bridge_module()
+            m = lb.SimMeter()
+            m.close = lambda: None
+            srv = make_live(None, meter=m)
+            page = urllib.request.urlopen(srv.start(), timeout=5).read()
+            srv.stop()
+            if b"OpenOWON Link" not in page:
+                raise RuntimeError("wrong page")
+            print("live view: served the page")
+        except Exception as e:                # noqa: BLE001
+            print(f"live view: FAILED {type(e).__name__}: {e}")
+            sys.exit(3)                       # CI on Windows sees only the exit code
+        print(f"link image: {link_img.name if link_img else 'none'}")
+        try:
+            import esptool
+            print(f"esptool: {esptool.__version__}")
+        except Exception as e:                # noqa: BLE001
+            print(f"esptool: MISSING {type(e).__name__}: {e}")
+            if FROZEN:
+                sys.exit(4)                   # the packaged app must carry it
         print("installer window ok")
 
 

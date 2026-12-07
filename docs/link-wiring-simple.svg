@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" role="img" aria-label="Wiring of the OpenOWON Link: the meter's 5-wire cable to an ESP32-C3 Super Mini (top view, USB-C up). Meter TX to GPIO6, meter RX to GPIO7, meter GND to G, meter 5V through a Schottky diode to 5V. VDC is not connected." font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="780" height="560" fill="#ffffff"/>
+<rect x="420" y="130" width="190" height="300" rx="10" fill="#1d2430"/>
+<rect x="479.0" y="116" width="72" height="92" rx="9" fill="#d0d7de" stroke="#6e7781" stroke-width="1.5"/>
+<rect x="484.0" y="121" width="62" height="82" rx="6" fill="none" stroke="#afb8c1" stroke-width="1"/>
+<rect x="493.0" y="118" width="44" height="7" rx="3.5" fill="#57606a"/>
+<text x="515.0" y="196" text-anchor="middle" font-size="10" font-weight="600" fill="#57606a">USB-C</text>
+<rect x="489.0" y="280" width="52" height="52" rx="4" fill="#323c4a" transform="rotate(45 515.0 306)"/>
+<rect x="485.0" y="396" width="60" height="16" rx="3" fill="#b42318" opacity=".85"/>
+<circle cx="440" cy="172" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="172" r="4" fill="#1d2430"/>
+<text x="460" y="176" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">5</text>
+<circle cx="590" cy="172" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="172" r="4" fill="#1d2430"/>
+<circle cx="590" cy="172" r="12.5" fill="none" stroke="#cf222e" stroke-width="3"/>
+<text x="570" y="176" text-anchor="end" font-size="12" font-weight="700" fill="#e6edf3">5V</text>
+<circle cx="440" cy="204" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="204" r="4" fill="#1d2430"/>
+<circle cx="440" cy="204" r="12.5" fill="none" stroke="#0969da" stroke-width="3"/>
+<text x="460" y="208" text-anchor="start" font-size="12" font-weight="700" fill="#e6edf3">6</text>
+<circle cx="590" cy="204" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="204" r="4" fill="#1d2430"/>
+<circle cx="590" cy="204" r="12.5" fill="none" stroke="#adbac7" stroke-width="3"/>
+<text x="570" y="208" text-anchor="end" font-size="12" font-weight="700" fill="#e6edf3">G</text>
+<circle cx="440" cy="236" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="236" r="4" fill="#1d2430"/>
+<circle cx="440" cy="236" r="12.5" fill="none" stroke="#1a7f37" stroke-width="3"/>
+<text x="460" y="240" text-anchor="start" font-size="12" font-weight="700" fill="#e6edf3">7</text>
+<circle cx="590" cy="236" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="236" r="4" fill="#1d2430"/>
+<text x="570" y="240" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">3.3</text>
+<circle cx="440" cy="268" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="268" r="4" fill="#1d2430"/>
+<text x="460" y="272" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">8</text>
+<circle cx="590" cy="268" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="268" r="4" fill="#1d2430"/>
+<text x="570" y="272" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">4</text>
+<circle cx="440" cy="300" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="300" r="4" fill="#1d2430"/>
+<text x="460" y="304" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">9</text>
+<circle cx="590" cy="300" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="300" r="4" fill="#1d2430"/>
+<text x="570" y="304" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">3</text>
+<circle cx="440" cy="332" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="332" r="4" fill="#1d2430"/>
+<text x="460" y="336" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">10</text>
+<circle cx="590" cy="332" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="332" r="4" fill="#1d2430"/>
+<text x="570" y="336" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">2</text>
+<circle cx="440" cy="364" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="364" r="4" fill="#1d2430"/>
+<text x="460" y="368" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">20</text>
+<circle cx="590" cy="364" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="364" r="4" fill="#1d2430"/>
+<text x="570" y="368" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">1</text>
+<circle cx="440" cy="396" r="9" fill="#d4a72c"/>
+<circle cx="440" cy="396" r="4" fill="#1d2430"/>
+<text x="460" y="400" text-anchor="start" font-size="12" font-weight="400" fill="#8c959f">21</text>
+<circle cx="590" cy="396" r="9" fill="#d4a72c"/>
+<circle cx="590" cy="396" r="4" fill="#1d2430"/>
+<text x="570" y="400" text-anchor="end" font-size="12" font-weight="400" fill="#8c959f">0</text>
+<text x="515.0" y="456" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2328">ESP32-C3 Super Mini</text>
+<text x="515.0" y="472" text-anchor="middle" font-size="11" font-weight="400" fill="#6e7781">top view: components up, USB-C at the top</text>
+<rect x="110" y="76" width="60" height="314" rx="6" fill="#f6f8fa" stroke="#1f2328" stroke-width="1.6"/>
+<rect x="154" y="95" width="14" height="14" rx="2" fill="#d4a72c"/>
+<text x="118" y="106" text-anchor="start" font-size="12" font-weight="700" fill="#1f2328">5V</text>
+<rect x="154" y="197" width="14" height="14" rx="2" fill="#d4a72c"/>
+<text x="118" y="208" text-anchor="start" font-size="12" font-weight="700" fill="#1f2328">TX</text>
+<rect x="154" y="229" width="14" height="14" rx="2" fill="#d4a72c"/>
+<text x="118" y="240" text-anchor="start" font-size="12" font-weight="700" fill="#1f2328">RX</text>
+<rect x="154" y="293" width="14" height="14" rx="2" fill="#d4a72c"/>
+<text x="118" y="304" text-anchor="start" font-size="12" font-weight="700" fill="#1f2328">GND</text>
+<rect x="154" y="357" width="14" height="14" rx="2" fill="#d4a72c"/>
+<text x="118" y="368" text-anchor="start" font-size="12" font-weight="700" fill="#1f2328">VDC</text>
+<text x="140.0" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2328">Meter cable</text>
+<text x="140.0" y="62" text-anchor="middle" font-size="11" font-weight="400" fill="#6e7781">from CO2, 5 pins</text>
+<text x="140.0" y="410" text-anchor="middle" font-size="10.5" font-weight="400" fill="#6e7781">plug order on the board:</text>
+<text x="140.0" y="424" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6e7781">VDC · GND · RX · TX · 5V</text>
+<polyline points="170,204 428,204" fill="none" stroke="#0969da" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="305.0" y="196" text-anchor="middle" font-size="12" font-weight="600" fill="#0969da">meter TX  →  GPIO6</text>
+<polyline points="170,236 428,236" fill="none" stroke="#1a7f37" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="305.0" y="256" text-anchor="middle" font-size="12" font-weight="600" fill="#1a7f37">meter RX  ←  GPIO7</text>
+<polyline points="170,102 250,102" fill="none" stroke="#cf222e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="250,90 250,114 284,102" fill="#cf222e"/>
+<line x1="286" y1="89" x2="286" y2="115" stroke="#cf222e" stroke-width="4"/>
+<polyline points="286,102 656,102 656,172 602,172" fill="none" stroke="#cf222e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="267.0" y="80" text-anchor="middle" font-size="12" font-weight="700" fill="#cf222e">Schottky diode</text>
+<text x="267.0" y="132" text-anchor="middle" font-size="11" font-weight="400" fill="#6e7781">1N5819 or SS14, band toward the C3</text>
+<polyline points="170,300 230,300 230,508 674,508 674,204 602,204" fill="none" stroke="#24292f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="452.0" y="500" text-anchor="middle" font-size="12" font-weight="600" fill="#24292f">GND  →  G</text>
+<polyline points="110,364 84,364" fill="none" stroke="#6e7781" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 4"/>
+<text x="78" y="362" text-anchor="end" font-size="12" font-weight="600" fill="#6e7781">VDC:</text>
+<text x="78" y="377" text-anchor="end" font-size="11" font-weight="400" fill="#6e7781">not connected</text>
+</svg>

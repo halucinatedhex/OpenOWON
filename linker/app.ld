@@ -15,15 +15,20 @@ MEMORY
 {
     RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 48K
     CCRAM (xrw)    : ORIGIN = 0x10000000, LENGTH = 0K
-    /* The application slot behind OWON's bootloader, up to our data log. */
-    FLASH (rx)     : ORIGIN = 0x08002800, LENGTH = 0x08030000 - 0x08002800
+    /* The application slot behind OWON's bootloader: 18 of its 10,240-byte
+     * packs (184,320 bytes, to 0x0802F800). A 19th would end past our data
+     * log at 0x08030000, which the installers refuse (scripts/serial-update.py,
+     * the Link's mupd); the image is sent in whole packs, 0xFF-padded. */
+    FLASH (rx)     : ORIGIN = 0x08002800, LENGTH = 18 * 10240
 }
 
 /* Flash map (docs/boot.md):
  *   0x08000000-0x080027FF  OWON bootloader - kept; it initialises the panel
- *   0x08002800-0x0802FFFF  this application (182 KB)
+ *   0x08002800-0x0802F7FF  this application (18 packs, 180 KB)
  *   0x08030000-0x0803B7FF  our data log, 23 pages (lib/datalog)
- *   0x0803B800-0x0803D7FF  our settings (lib/store uses the first two pages)
+ *   0x0803B800-0x0803C7FF  our settings (lib/store)
+ *   0x0803C800-0x0803CFFF  saved readings (lib/savelist)
+ *   0x0803D000-0x0803D7FF  OWON's bootloader state page: never ours
  *   0x0803D800-0x0803FFFF  stock log / prefs / factory calibration - NEVER erased
  * An image that grows past 0x08030000 fails to link. */
 _app_start   = ORIGIN(FLASH);

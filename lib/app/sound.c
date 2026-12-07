@@ -38,7 +38,7 @@ static const struct { uint16_t ms; uint8_t pitch_pct; } shape[SND_COUNT] = {
 void sound_init(sound_t *s)
 {
     *s = (sound_t){ .pitch_hz = SND_PITCH_DEFAULT, .volume = 100, .style = SND_CLASSIC,
-                    .click_ms = 30, .shot = -1 };
+                    .click_ms = 30, .click_vol = SND_CLICK_DEFAULT, .shot = -1 };
 }
 
 void sound_style(sound_t *s, snd_style_t st)
@@ -97,6 +97,7 @@ void sound_sanitise(sound_t *s)
     if (s->glide_pct < -50) s->glide_pct = -50;
     if (s->pattern >= SND_NPAT) s->pattern = SND_PAT_SINGLE;
     if (s->click_ms < 10 || s->click_ms > 80) s->click_ms = 30;
+    if (s->click_vol && (s->click_vol < SND_VOL_MIN || s->click_vol > 100)) s->click_vol = SND_CLICK_DEFAULT;
 }
 
 uint16_t sound_pitch(const sound_t *s)
@@ -115,9 +116,14 @@ uint16_t sound_pitch_step(uint16_t hz, int dir)
     return snd_pitch_hz[0];
 }
 
+/* Events that follow CLICK VOLUME rather than BEEP VOLUME: a key press and
+ * auto-hold's "got it". Results (continuity, diode) and the alarm never do. */
+static bool quiet_event(int e) { return e == SND_CLICK || e == SND_HOLD; }
+
 void sound_play(sound_t *s, snd_event_t e, uint32_t now)
 {
     if (e == SND_CONT || e >= SND_COUNT) return;
+    if (quiet_event(e) && !s->click_vol) return;   /* off: not even a silent shot (it would mute continuity) */
     s->shot = (int)e;
     s->shot_at = now;
 }
@@ -201,7 +207,7 @@ void sound_level(const sound_t *s, uint32_t now, uint16_t *hz, uint8_t *level)
         uint32_t env = shot_env(s, len, t);
         if (s->shot != SND_CLICK) pattern_shot(s->pattern, len, t, &p, &env);
         *hz = (uint16_t)p;
-        *level = (uint8_t)(s->volume * env / 1000u);
+        *level = (uint8_t)((quiet_event(s->shot) ? s->click_vol : s->volume) * env / 1000u);
         if (!*level && env) *level = 1;
         return;
     }

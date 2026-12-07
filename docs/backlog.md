@@ -129,7 +129,7 @@ changes on the board.
 
 | ID | Item | Type | Value | Effort | Pri | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| B42 | **HW:** ESP32 interface board replacing the USB board: Wi-Fi web UI, settings, logs, updates through B7 | HW | H | L | P2 | Prior art: `owon-xdm-remote` (#252, #256). The harness is logic-level UART plus 5 V, and the board swaps back. Ours adds the web UI and updates |
+| B42 | **HW:** ESP32 front end inside the meter ("OpenOWON Link"): Wi-Fi web UI, full control, updates | HW+FW | H | L | **in the developer's meter since 2026-12-04; release 0.2.0** | Design `docs/superpowers/specs/2026-12-04-openowon-link-design.md`, then simplified: the C3 replaces the USB board (USB through the C3), reset wire optional. Working on the meter: Wi-Fi page, setup, USB bridge. Release images and the installer's Flash Link: 0.2.0 plan (`docs/superpowers/plans/2026-12-05-release-0.2.0.md`); still to check on the meter: an install through the C3, installs and updates from the page, noise (`docs/link.md` "Where it stands"). Prior art: `owon-xdm-remote` (#252, #256) |
 | B43 | **HW:** SWD from the ESP32 too, as a remote recovery probe | HW | M | M | P3 | Makes even a failed update recoverable without opening the case |
 | B44 | sigrok `scpi-dmm` profile, upstream | Host | M | S | P3 | |
 | B45 | Echo / line-editing option for terminal users | FW | L | S | **done 2026-11-12** | `SYST:TERM ON` / Utility TERMINAL MODE (byte 43): CR ends a line (screen sends CR), echo, backspace, Ctrl-C/U |

@@ -23,14 +23,26 @@ calibration is used as is and never modified.
 - **Data logging:** 10,668 readings (stock: 1,000), from every 15 ms to
   every 5 minutes, kept through power cuts, browsable on screen and
   downloadable over USB.
+- **Saved readings:** F5 saves the reading on screen to a list of 169, each
+  in its own unit (volts, then amps, then ohms...), with its time; reviewed
+  on the meter as a list or downloaded over USB.
 - **Power and energy:** watts, Wh and Ah from current and voltage on one
   connection.
 - **More measurement tools:** auto-hold, a bar graph, AC + DC on one
   input, PT1000 sensors, and a duty-cycle alarm for the 10 A input.
-- **A nicer meter to use:** five colour themes, an adjustable beeper, and a
-  backlight that dims without whining. Every setting is remembered.
+- **A nicer meter to use:** five colour themes, steady digits that don't
+  shift as the reading changes, an adjustable beeper with its own key-click
+  volume, an F5 shortcut key, and a backlight that dims without whining.
+  Every setting is remembered.
 - **Standard SCPI remote control** over USB, compatible with stock's reply
   formats.
+- **Live view in your browser** from the installer app: a big reading,
+  scientific plots, statistics and a histogram over any stretch, and every
+  control, over the USB cable (from OpenOWON 0.2.0).
+- **OpenOWON Link (optional):** an ESP32-C3 board in place of the meter's
+  USB board puts the same page on your Wi-Fi, from a phone or any computer,
+  keeps USB working, and takes SCPI over the network on port 5025 for
+  sigrok and other instrument software ([build it](docs/link.md)).
 
 <p align="center">
 <img src="docs/screens/hero-mini-trend.png" width="32%" alt="The reading with its trend underneath, synthwave theme">
@@ -46,8 +58,12 @@ See [OpenOWON compared with stock](docs/comparison.md) for the full list.
 | --- | --- |
 | OWON XDM1241 (stock firmware V4.x) | Supported |
 | OWON XDM1041 (stock firmware V4.x) | Reported working |
+| XDM1041 / XDM1241 with stock firmware V3.x | Reported working |
 | XDM1041 / XDM1241 with stock firmware V2.x (older STM32 board) | Not supported |
 | OWON XDM2041 | Not supported |
+
+Every meter reported so far, with its board and stock version, is in the
+[install guide](docs/install.md#which-meters-it-runs-on).
 
 ## Installing
 
@@ -61,8 +77,8 @@ You need the meter's USB cable and a Windows, macOS or Linux computer.
    own copy can't be backed up.
 3. Open the app, choose the meter's port, then press **Back up** to save
    your calibration.
-4. Choose the stock file under **Stock image**, press **Install** and type
-   `INSTALL`. Switch the meter off and on again when the app asks.
+4. Choose the stock file under **Stock image**, press **Install**, and
+   confirm. Switch the meter off and on again when the app asks.
 
 Later updates are one click, with no power cycle. **Restore stock** puts
 OWON's firmware back.
@@ -80,6 +96,7 @@ the command-line installer.
 - [User guide](docs/features.md): keys, screens, menus, recording
 - [Remote control (SCPI)](docs/scpi.md)
 - [Developer guide](docs/developer-guide.md)
+- [OpenOWON Link](docs/link.md): the meter on your Wi-Fi, with an ESP32-C3 inside it
 - [All documentation](docs/README.md), including how the stock firmware
   and hardware were reverse-engineered
 

@@ -75,8 +75,11 @@ void fb_vline(fb_t *f, int x, int y, int h, int c);
  * Proportionally spaced from measured ink extents; `gap` is the inter-glyph
  * space in source pixels. Only the 23 stock glyphs render; anything else is
  * skipped. den>1 downscales by nearest-neighbour (den=2 -> half size). */
-int  fb_stock_w(const char *s, int gap, int den);
-void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, rgb565_t c);
+/* tab: every digit takes the widest digit's width, centred in it, so a
+ * right-aligned reading keeps its decimal point still (forum #327); other
+ * characters keep their own width. False draws the font as stock does. */
+int  fb_stock_w(const char *s, int gap, int den, bool tab);
+void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c);
 int  fb_stock_h(int den);
 
 /* Label text, anti-aliased DejaVu Sans (lib/ui/label_font.h). scale picks
@@ -126,7 +129,7 @@ void ui_bar(fb_t *f, const theme_t *th, int x, int y, int w, int h, float frac, 
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
                     const char *unit, const char *mode,
                     const softkey_t *keys, int nkeys,
-                    const char *range_val, const char *func_val);
+                    const char *range_val, const char *func_val, bool tab);
 /* Trend plot. `title` goes in the top bar (e.g. the live reading); `fixed`
  * is {lo, hi} for a fixed scale, or NULL to fit the trace. */
 void screen_plot(fb_t *f, const theme_t *th, const trace_t *t,
@@ -152,5 +155,16 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
                     const char *const *items, const char *const *vals, int n, int sel,
                     const softkey_t *keys, int nkeys, const bool *divider_before);
 int  screen_menu_rows(void);     /* rows visible at once */
+/* B42: a QR code, size x size modules (21..41), bit y*size+x of `bits` set
+ * for a dark module (byte i/8, bit i%8), module_px pixels a module, black
+ * on white with the standard 4-module quiet zone; (x, y) is the zone's
+ * corner. The ESP32 encodes them: the meter has no room for an encoder. */
+void ui_qr(fb_t *f, int x, int y, int module_px, const uint8_t *bits, int size);
+/* B42: text lines, with up to two QR codes side by side below them (size
+ * 0: none). The Utility -> WI-FI page. */
+void screen_qr_info(fb_t *f, const theme_t *th, const char *title,
+                    const char *const *lines, int n,
+                    const uint8_t *qr_a, int size_a, const uint8_t *qr_b, int size_b,
+                    const softkey_t *keys, int nkeys);
 
 #endif

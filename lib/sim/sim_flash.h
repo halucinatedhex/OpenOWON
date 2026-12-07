@@ -1,5 +1,5 @@
 /* HOST ONLY. A NOR-flash model of our storage: the data log
- * (0x08030000-0x0803B7FF, lib/datalog) and settings (0x0803B800-0x0803D7FF).
+ * (0x08030000-0x0803B7FF, lib/datalog) and settings (0x0803B800-0x0803C7FF), saved readings (0x0803C800-0x0803CFFF).
  *
  * Behaves like the GD32 FMC: erase sets a 2 KB page to 0xFF; programming a
  * word that is not erased fails (the FMC reports PGERR); reads outside the
@@ -18,7 +18,7 @@
 #include "store.h"
 
 #define SIM_FLASH_BASE 0x08030000u
-#define SIM_FLASH_END  0x0803D800u
+#define SIM_FLASH_END  0x0803D000u          /* 0x0803D000: OWON's bootloader state page, never ours */
 
 extern const store_io_t sim_flash_io;
 

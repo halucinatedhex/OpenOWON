@@ -150,6 +150,13 @@ continuity/diode swap. Ours answers `"CONT"` in continuity and `"DIOD"` in diode
 | `CAL:FACT:LIST?` | ours (B32): every factory slot, `DCV 50 mV,1.021573,-14841,OK;…` (gain, zero as stored, OK or BAD) |
 | `CAL:USER:ZERO`, `CAL:USER:GAIN <value>`, `CAL:USER:STAT?`, `CAL:USER?`, `CAL:USER:LIST?`, `CAL:USER:CLE [ALL]` | ours: the owner's calibration on the current function and range (manual range), on top of the factory one ([`user-calibration.md`](user-calibration.md)) |
 | `SYST:TERM ON\|OFF`, `SYST:TERM?` | ours: terminal mode for typing by hand (also Utility → TERMINAL MODE): Enter (CR) ends a line, typing is echoed, backspace edits, Ctrl-C/U clears. Off by default (stock behaviour: LF ends a line) |
+| `SYST:SETT:LIST?` | ours (B42): every Utility setting by a stable name, one line: entries `name\|type\|value\|text\|options` joined by `;`. Types: `B` bool, `E` enum (options are the texts by index, `/`-separated), `I` integer (options `min/max/step`, in the setting's own units: 0.1 V, 0.1 °C, mΩ, Hz, ms, %), `T` read-only text, `A` action. Names: `backlight dim theme bargraph fixed_digits batt_gauge speed f5_key cont_threshold diode_threshold temp_unit cj_offset rtd_leads dbm_ref beeper beep_pitch beep_volume beep_style beep_attack beep_release beep_glide beep_pattern click_len click_volume wifi wifi_setup baud terminal defaults version model clock serial cal battery` |
+| `SYST:SETT? <name>`, `SYST:SETT <name>,<value>` | ours (B42): `value,text`; set by value (an action runs on any value). `-222` out of range, `-221` read-only, `-224` unknown name. Saved like a change on the panel |
+| `SYST:STAT?` | ours (B42): the state on one line, `fn=VOLT;range=2;auto=1;rate=F;hold=0;rel=0;math=OFF;dual=NONE;power=0;rec=0;baud=115200;wifi=1;setup=0;cfg=1a2b3c4d` (`range` 0-based; `setup` counts WI-FI SETUP requests; `cfg` changes whenever a setting does) |
+| `SYST:KEY <key>` | ours (B42): press a front-panel key: `F1`..`F6 V I OHM CAP FREQ TEMP UP DOWN LEFT RIGHT RUNSTOP RECORD UTILITY MATH DUAL` (works while the panel is locked) |
+| `SYST:LINK ON\|OFF`, `SYST:LINK?` | ours (B42): the ESP32 front end's link, described below. Off at every power-on |
+| `SYST:LINK:WIFI "<state>","<ssid>","<node>","<ip>",<rssi>,"<setup ssid>","<setup password>"` | ours (B42), sent by the ESP32: what Utility → WI-FI SETUP shows. `state` is `off`, `connecting`, `connected` or `setup` |
+| `SYST:LINK:QR <slot>,<size>,"<base64>"` | ours (B42), sent by the ESP32: a QR code for the Wi-Fi page (slot 0 joins the setup network, 1 opens the page), `size`² modules (21–41), bit `y*size+x` set for dark, LSB first in each byte. The meter has no room for a QR encoder |
 | `SYST:REM`, `SYST:LOC` | remote locks the panel; RUN/STOP returns to local |
 | `LOG:FULL STOP\|ROLL`, `LOG:FULL?` | ours: what a recording does when the log is full; ROLL overwrites the oldest readings (set while not recording, else `-221`) |
 | `LOG:STAR`, `LOG:STOP`, `LOG:STAT?` | recording (ours: stock's record commands are not recovered). No storage → `-221` |
@@ -158,6 +165,9 @@ continuity/diode swap. Ours answers `"CONT"` in continuity and `"DIOD"` in diode
 | `LOG:POIN?`, `LOG:CAP?`, `LOG:FUNC?` | points held, capacity (10668), the session's function (`"NONE"`) |
 | `LOG:DATA? [start[,count]]` | one line of `%E` values; overload `1E+9` |
 | `LOG:TIME?` | ours (B33): when the recording started, `2026-11-15T14:05:20`, or `NONE` without the clock |
+| `SAVE:DATA?` | ours (0.2.0): the saved readings in `INT:RECord?`'s format, each with its own function and unit: `start:2,DCV,1.2345,VDC,RES,4.7000,kOhm,end` |
+| `SAVE:TAKE`, `SAVE:CLE` | save the current reading (as F5 SAVE does; full, no reading or no storage → `-221`); delete every saved reading |
+| `SAVE:COUN?`, `SAVE:CAP?`, `SAVE:TIME? <n>` | readings saved, capacity (169; `0` without storage), when reading n (from 1) was saved, ISO 8601, or `NONE` without the clock |
 | `SYST:DATE y,m,d`, `SYST:TIME h,m,s`, and their queries | ours (B33, SCPI 1999 forms): set or read the real-time clock; each keeps the other half; queries answer `0,0,0` while it isn't set |
 | `INT:RECord?` | the log in **stock's download format**, so OWON's DMMEasyControl and owners' scripts read ours: `start:<n>,` then per point `<function>,<value as displayed>,<unit>,` then `end`. Stock (V4.3.0, observed): `start:11,DCV,0.0039,VDC,DCV,1.7859,VDC,…,end`. Ours formats each point on the smallest range that holds it (`-5.100,mVDC` where stock, sitting on 5 V, wrote `-0.0051,VDC`). Only `DCV`/`VDC` is confirmed; other names follow the pattern |
 
@@ -167,3 +177,25 @@ the factory page; `docs/settings-dump.md`). Ours: (`DOWNLOAD`, `HYREG`,
 `PROduce`, `KEYRANDOM`, `JPG`, `BMP`, `TXT`, `WTXT`); they return -113.
 `PROduce` is plausibly OWON's calibration-rig mode: the image contains the
 commands a meter would send to a source (`FUNC DC;:VOLT %f`, `OUTP ON`).
+
+## Link mode (B42): the ESP32 front end
+
+An ESP32-C3 inside the meter, between the USB board and the main board
+(`docs/link.md`), claims the port with `SYST:LINK ON`. Nothing changes for
+USB tools until something does: the link is off at every power-on.
+
+While it is claimed:
+- the port runs at **115200** whatever Utility → BAUD says; the ESP32 reads
+  `baud=` from the state and runs the USB side at that rate;
+- the meter sends **records** between its ordinary replies. Each starts with
+  ASCII RS (0x1E) and ends with CR LF, so a reader can strip them without
+  touching anything else:
+
+| Record | Sent | Fields |
+| --- | --- | --- |
+| `R,<seq>,<fn>,<range>,<flags>,<value>[,<secondary>]` | every conversion (up to ~65/s at the 15 ms rate) | `seq` counts R records; `fn` as `FUNC?` without quotes; `range` 0-based; `flags` hex: 1 over range, 2 a rough reading taken while autoranging hunts, 4 hold, 8 REL, 16 autorange; `value` `%.7E` in SI; the secondary with dual display on |
+| `D,<reading>,<unit>,<range>,<status>` | when the display's text changes | as on screen; commas inside become `;` |
+| `S,<state>` | when the state changes (checked every 50 ms) | as `SYST:STAT?` |
+
+Serial output goes out by interrupt from a 1 KB queue, so records never
+hold up the measurement.

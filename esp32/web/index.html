@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenOWON Link</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-theme="bench">
+<div id="app">
+  <div class="bar">
+    <span class="brand">Open<b>OWON</b> Link</span>
+    <span id="meterinfo">connecting…</span>
+    <span class="conn" id="conn"><i class="dot"></i><span id="conntxt">—</span></span>
+    <span class="grow"></span>
+    <div class="seg" id="theme"><span data-t="bench" class="on">Bench</span><span data-t="studio">Studio</span><span data-t="synth">Synthwave</span><span data-t="paper">Paper</span><span data-t="phosphor">Phosphor</span></div>
+    <button class="btn rec" id="rec" title="Mark a capture in the history">● Record</button>
+    <button class="icon" id="gear" title="Settings">⚙</button>
+  </div>
+  <div class="banner" id="banner"></div>
+
+  <section class="card ctl">
+    <div class="fnrow" id="fns"></div>
+    <div class="readrow">
+      <div class="reading tnum" id="readwrap"><span id="rd">—</span><span class="unit" id="ru"></span></div>
+      <div class="side">
+        <div id="fnname"></div>
+        <div>Range <b id="rng">—</b></div>
+        <div id="flags"></div>
+      </div>
+    </div>
+    <div class="secrow" id="secrow" hidden><span class="lbl" id="seclbl">2nd</span><span class="secv tnum" id="secv">—</span></div>
+    <div class="bg"><i id="bgi"></i></div>
+    <div class="ctlrow">
+      <div class="seg" id="ranges"></div>
+      <div class="seg" id="speed"><span data-r="S">S</span><span data-r="M">M</span><span data-r="F">F</span></div>
+      <button class="btn" id="hold">Hold</button>
+      <button class="btn" id="rel">REL</button>
+      <div class="seg" id="math"><span data-m="OFF">Math off</span><span data-m="DB">dB</span><span data-m="DBM">dBm</span><span data-m="AVER">Avg</span></div>
+      <div class="seg" id="second"><span data-s="NONE">2nd off</span><span data-s="FREQ">Hz</span><span data-s="DC">DC</span><span data-s="AC">AC</span></div>
+    </div>
+  </section>
+
+  <section class="card stats">
+    <div class="shead"><span class="lbl">Statistics</span><span class="scope" id="scope"></span></div>
+    <div class="tiles">
+      <div class="tile"><div class="lbl">Mean</div><div class="v tnum" id="s-mean"></div></div>
+      <div class="tile"><div class="lbl">Median</div><div class="v tnum" id="s-med"></div></div>
+      <div class="tile"><div class="lbl">Std dev σ</div><div class="v tnum" id="s-sd"></div></div>
+      <div class="tile"><div class="lbl">RMS</div><div class="v tnum" id="s-rms"></div></div>
+      <div class="tile"><div class="lbl">Peak-peak</div><div class="v tnum" id="s-pp"></div></div>
+      <div class="tile"><div class="lbl">Min</div><div class="v tnum" id="s-min"></div></div>
+      <div class="tile"><div class="lbl">Max</div><div class="v tnum" id="s-max"></div></div>
+      <div class="tile"><div class="lbl">Slope</div><div class="v tnum" id="s-slope"></div></div>
+      <div class="tile"><div class="lbl">Samples</div><div class="v tnum" id="s-n"></div></div>
+      <div class="tile"><div class="lbl">Duration</div><div class="v tnum" id="s-dur"></div></div>
+    </div>
+    <div class="hbar">
+      <span class="lbl">Histogram</span>
+      <span class="grp"><span class="lbl" style="margin-left:6px">Bins</span><div class="seg" id="bins"><span data-b="20">20</span><span data-b="50" class="on">50</span><span data-b="100">100</span></div></span>
+      <span class="grp"><span class="lbl" style="margin-left:6px">Counts</span><div class="seg" id="hlog"><span class="on">Lin</span><span>Log</span></div></span>
+      <span class="chk on" id="gauss"><i></i>Gaussian fit</span>
+    </div>
+    <canvas id="hist"></canvas>
+  </section>
+
+  <section class="card chart">
+    <div class="chead">
+      <span class="lbl">Plot</span>
+      <div class="seg" id="win"><span data-s="10">10 s</span><span data-s="60">1 min</span><span data-s="300" class="on">5 min</span><span data-s="0">All</span></div>
+      <span class="live" id="live"></span>
+      <span class="grow"></span>
+      <span class="grp"><span class="lbl">Y</span><div class="seg" id="ylog"><span class="on">Lin</span><span>Log</span></div></span>
+      <div class="seg" id="yfit"><span class="on">Fit window</span><span>Fit selection</span></div>
+      <span class="grp"><span class="lbl">X</span><div class="seg" id="xmode"><span class="on">Clock</span><span>Elapsed</span></div></span>
+      <button class="btn" id="png">PNG</button>
+      <button class="btn" id="csv">CSV</button>
+    </div>
+    <div class="chead">
+      <span class="lbl">Traces</span>
+      <span class="trc on" data-k="raw"><i style="background:var(--accent)"></i>Reading</span>
+      <span class="trc on" data-k="avg"><i style="background:var(--mean)"></i>Moving avg</span>
+      <div class="seg" id="avgw"><span data-w="1">1 s</span><span data-w="5" class="on">5 s</span><span data-w="30">30 s</span></div>
+      <span class="trc on" data-k="band"><i style="background:var(--band);opacity:1;height:8px"></i>±1σ band</span>
+      <span class="trc" data-k="env"><i style="background:var(--env);opacity:1;height:8px"></i>Min/max</span>
+      <span class="trc on" data-k="fit"><i style="background:var(--fit)"></i>Linear fit</span>
+      <span class="trc" data-k="sec"><i style="background:var(--text2)"></i>2nd</span>
+      <span class="trc" data-k="ref"><i style="background:var(--ref)"></i>Reference</span>
+      <button class="btn" id="snap">Snapshot → ref</button>
+      <span class="trc" data-k="lim"><i style="background:var(--bad)"></i>Limits</span>
+      <span class="grow"></span>
+      <span class="hint">drag: select A–B · scroll: zoom · strip: pan · double-click: clear</span>
+    </div>
+    <canvas id="main"></canvas>
+    <canvas id="ov"></canvas>
+  </section>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer">
+  <div class="dhead"><h2>Meter and Link</h2><button class="icon" id="close">✕</button></div>
+  <div class="dbody">
+    <div id="settings"><div class="msg">Waiting for the meter's settings…</div></div>
+    <div class="group"><h3>Plot limits</h3>
+      <div class="row">Lower<span class="grow"></span><input type="text" id="lim-lo" size="10"></div>
+      <div class="row">Upper<span class="grow"></span><input type="text" id="lim-hi" size="10"></div>
+    </div>
+    <div class="group"><h3>Recording on the meter</h3>
+      <div class="row">Recording<span class="grow"></span><button class="btn" id="log-start">Start</button><button class="btn" id="log-stop">Stop</button></div>
+      <div class="row">Stored readings<span class="grow"></span><span class="val" id="log-n">—</span><button class="btn" id="log-get">Download to the plot</button></div>
+    </div>
+    <div class="group"><h3>Captures</h3><div id="captures" class="msg">None yet. Record marks one.</div></div>
+    <div class="group" data-needs="wifi"><h3>Wi-Fi</h3>
+      <div class="row">Status<span class="grow"></span><span class="val" id="wifi-st">—</span></div>
+      <div class="row">Network<span class="grow"></span><a href="/setup.html" id="change-net">Change network…</a></div>
+      <div class="row">Page password<span class="grow"></span><input type="password" id="pw" placeholder="none" size="12"><button class="btn" id="pw-set">Set</button></div>
+    </div>
+    <div class="group"><h3>Firmware</h3>
+      <div class="row">Meter<span class="grow"></span><span class="val" id="fw-meter">—</span></div>
+      <div class="row" data-needs="wifi">Link<span class="grow"></span><span class="val" id="fw-link">—</span></div>
+      <div class="msg" data-needs="!install" hidden>To install or update the meter's firmware, use the installer app's window (stop the live view first).</div>
+      <div data-needs="install">
+        <div class="row">Update<span class="grow"></span><button class="btn" id="fw-pick">Choose a firmware file…</button></div>
+        <div class="msg">An OpenOWON release for the meter, a Link update, or OWON's stock firmware: the page says which, and what it will do.</div>
+        <input type="file" id="fw-file" accept=".bin" hidden><input type="file" id="wb-file" accept=".bin" hidden>
+        <div class="fwcard" id="fw-card" hidden>
+          <div class="fwwhat" id="fw-what"></div>
+          <div class="msg" id="fw-note"></div>
+          <label class="file" id="fw-wire-row" hidden><input type="checkbox" id="fw-wire"> The reset wire is fitted (the Link restarts the meter itself)</label>
+          <div class="fwacts" id="fw-acts"></div>
+        </div>
+        <div class="progress"><i id="upd-bar"></i></div>
+        <div class="msg" id="upd-msg"></div>
+        <div class="row">Way back to stock<span class="grow"></span><span class="val" id="wb">—</span><button class="btn" id="restore-stock" hidden>Put stock back…</button></div>
+        <div class="msg">Installs never touch calibration. <a href="/api/calib">Save the calibration list</a> (with OpenOWON running).</div>
+      </div>
+    </div>
+  </div>
+</aside>
+<div class="toast" id="toast"></div>
+<script src="/js/core.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

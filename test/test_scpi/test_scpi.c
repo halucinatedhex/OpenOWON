@@ -135,6 +135,30 @@ static void test_error_queue_and_helpers(void)
     TEST_ASSERT_EQUAL_STRING("hello\r\n", out);        /* stock's line ending */
 }
 
+/* Link (B42): Wi-Fi names may hold commas and quotes; SYST:LINK:WIFI has
+ * seven arguments and runs past 128 characters. */
+static void test_quoted_params_keep_commas_and_escapes(void)
+{
+    run("RATE \"a,b\",\"say \"\"hi\"\"\",3,4,5,6,7\n");
+    TEST_ASSERT_EQUAL_STRING("rate", last_cmd);
+    TEST_ASSERT_EQUAL_INT(7, last.argc);
+    TEST_ASSERT_EQUAL_STRING("a,b", last.argv[0]);
+    TEST_ASSERT_EQUAL_STRING("say \"hi\"", last.argv[1]);
+    TEST_ASSERT_EQUAL_STRING("7", last.argv[6]);
+}
+
+static void test_line_of_200_chars_is_accepted(void)
+{
+    char line[220];
+    int n = snprintf(line, sizeof line, "RATE \"");
+    while (n < 200) line[n++] = 'x';
+    snprintf(line + n, sizeof line - (size_t)n, "\"\n");
+    run(line);
+    TEST_ASSERT_EQUAL_STRING("rate", last_cmd);
+    TEST_ASSERT_EQUAL_INT(1, last.argc);
+    TEST_ASSERT_EQUAL_INT(0, scpi_error_pop(&s));          /* not "too long" */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -144,5 +168,7 @@ int main(void)
     RUN_TEST(test_terminal_mode);
     RUN_TEST(test_overlong_line_is_an_error);
     RUN_TEST(test_error_queue_and_helpers);
+    RUN_TEST(test_quoted_params_keep_commas_and_escapes);
+    RUN_TEST(test_line_of_200_chars_is_accepted);
     return UNITY_END();
 }

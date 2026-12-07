@@ -18,7 +18,9 @@
 #include "rtt.h"
 #include "ui.h"
 #include "datalog.h"
+#include "savelist.h"
 #include "ucal.h"
+#include "txq.h"
 
 /* From linker/app.ld */
 extern uint32_t _app_start;
@@ -552,10 +554,13 @@ static void beep(bool on)
 
 /* ---- SCPI serial: USART0, RX by interrupt into a ring ------------------------- */
 
-static volatile char     uart_rx[256];
+static volatile char     uart_rx[1024];   /* the ESP32 sends ~560 B bursts (Wi-Fi status, QR codes) */
 static volatile uint16_t uart_head, uart_tail;
-
+/* TX by interrupt too (link stream, B42): serial_write queues and returns,
+ * so a stream record never stalls the sample pipeline for 3-4 ms. */
 #if HAL_SERIAL_ENABLED
+static txq_t uart_tx;
+
 void USART0_IRQHandler(void)
 {
     while (usart_flag_get(USART0, USART_FLAG_RBNE) == SET) {
@@ -563,6 +568,21 @@ void USART0_IRQHandler(void)
         uint16_t next = (uint16_t)((uart_head + 1u) % sizeof uart_rx);
         if (next != uart_tail) { uart_rx[uart_head] = ch; uart_head = next; }
     }
+    if (usart_interrupt_flag_get(USART0, USART_INT_FLAG_TBE) == SET) {
+        int c = txq_get(&uart_tx);
+        if (c < 0) usart_interrupt_disable(USART0, USART_INT_TBE);
+        else usart_data_transmit(USART0, (uint8_t)c);
+    }
+}
+
+/* Wait until every queued byte has left the shift register (baud change,
+ * reset). Bounded, so a stuck interrupt can't hang the chip. */
+static void serial_drain(void)
+{
+    /* A full 1 KB queue takes ~1.1 s at 9600 baud: wait up to 1.5 s, by the clock. */
+    uint32_t t0 = hal_millis();
+    while (uart_tx.head != uart_tx.tail && hal_millis() - t0 < 1500u) { }
+    for (uint32_t n = 0; n < 1000000u && usart_flag_get(USART0, USART_FLAG_TC) == RESET; n++) { }
 }
 #endif
 
@@ -572,7 +592,10 @@ static void serial_board_init(void)
     rcu_periph_clock_enable(RCU_GPIOA);
     rcu_periph_clock_enable(RCU_USART0);
     gpio_init(PIN_UART_PORT, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, PIN_UART_TX);
-    gpio_init(PIN_UART_PORT, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_50MHZ, PIN_UART_RX);
+    /* Pull-up, not floating: RX idles high when nothing drives it (the USB
+     * cable unplugged, or the Link's C3 still booting, its GPIO7 floating).
+     * It replaces a pull-up resistor on the Link's perfboard (docs/link.md). */
+    gpio_init(PIN_UART_PORT, GPIO_MODE_IPU, GPIO_OSPEED_50MHZ, PIN_UART_RX);
     usart_deinit(USART0);
     usart_baudrate_set(USART0, HAL_UART_BAUD);
     usart_receive_config(USART0, USART_RECEIVE_ENABLE);
@@ -686,6 +709,7 @@ static void watch_for_reset(char ch)
         if (adc) diag_adc();
         if (match) {
             static const char ok[] = "OK\r\n";
+            serial_drain();                /* queued bytes first, then OK */
             for (size_t i = 0; i < sizeof ok - 1; i++) {
                 while (usart_flag_get(USART0, USART_FLAG_TBE) == RESET) { }
                 usart_data_transmit(USART0, (uint8_t)ok[i]);
@@ -717,9 +741,22 @@ static size_t serial_read(char *buf, size_t max)
 static void serial_write(const char *s, size_t n)
 {
 #if HAL_SERIAL_ENABLED
-    for (size_t i = 0; i < n; i++) {
-        while (usart_flag_get(USART0, USART_FLAG_TBE) == RESET) { }
-        usart_data_transmit(USART0, (uint8_t)s[i]);
+    if (__get_PRIMASK()) {                 /* interrupts off: the queue, then this, by polling */
+        for (int c; (c = txq_get(&uart_tx)) >= 0; ) {   /* the interrupt can't run: we are the only reader */
+            while (usart_flag_get(USART0, USART_FLAG_TBE) == RESET) { }
+            usart_data_transmit(USART0, (uint8_t)c);
+        }
+        for (size_t i = 0; i < n; i++) {
+            while (usart_flag_get(USART0, USART_FLAG_TBE) == RESET) { }
+            usart_data_transmit(USART0, (uint8_t)s[i]);
+        }
+        return;
+    }
+    while (n) {                            /* queue it; wait only while full */
+        size_t k = txq_put(&uart_tx, (const uint8_t *)s, n);
+        if (k) usart_interrupt_enable(USART0, USART_INT_TBE);
+        s += k;
+        n -= k;
     }
 #else
     (void)s; (void)n;
@@ -731,7 +768,7 @@ static void serial_write(const char *s, size_t n)
 static void serial_baud(uint32_t baud)
 {
 #if HAL_SERIAL_ENABLED
-    while (usart_flag_get(USART0, USART_FLAG_TC) == RESET) { }
+    serial_drain();
     usart_disable(USART0);
     usart_baudrate_set(USART0, baud);
     usart_enable(USART0);
@@ -772,13 +809,17 @@ static app_key_t key_poll(void)
 #define LOG_HI   DLOG_END
 #define UCAL_LO  UCAL_PAGE0
 #define UCAL_HI  (UCAL_PAGE1 + STORE_PAGE_SIZE)
+#define SAVE_LO  SAVE_BASE
+#define SAVE_HI  SAVE_END
 #define STOCK_STORAGE 0x0803D800u
+#define BOOT_STATE    0x0803D000u     /* OWON's bootloader state page (docs/bootloader.md): never ours */
 _Static_assert(LOG_HI <= UCAL_LO && UCAL_HI <= STORE_LO, "log, user cal and settings must not overlap");
+_Static_assert(STORE_HI <= SAVE_LO && SAVE_HI <= BOOT_STATE, "saved readings: above the settings, below the bootloader's state page");
 
 #if HAL_STORE_ENABLED || HAL_LOG_ENABLED
 static bool region_ok(uint32_t a, uint32_t n, uint32_t lo, uint32_t hi)
 {
-    return a >= lo && a + n <= hi && hi <= STOCK_STORAGE;
+    return a >= lo && a + n <= hi && hi <= BOOT_STATE;      /* nor the bootloader's page above */
 }
 
 static int fmc_erase(uint32_t addr, uint32_t lo, uint32_t hi)
@@ -824,6 +865,11 @@ static int ucal_erase(uint32_t a)                { return fmc_erase(a, UCAL_LO, 
 static int ucal_program(uint32_t a, uint32_t v)  { return fmc_program(a, v, UCAL_LO, UCAL_HI); }
 static const store_io_t ucal_io = {
     .read = flash_read, .erase_page = ucal_erase, .program_word = ucal_program,
+};
+static int save_erase(uint32_t a)                { return fmc_erase(a, SAVE_LO, SAVE_HI); }
+static int save_program(uint32_t a, uint32_t v)  { return fmc_program(a, v, SAVE_LO, SAVE_HI); }
+static const store_io_t save_io = {
+    .read = flash_read, .erase_page = save_erase, .program_word = save_program,
 };
 #endif
 
@@ -902,6 +948,7 @@ static const platform_t platform = {
 #if HAL_STORE_ENABLED
     .store = &store_io,
     .ucal_flash = &ucal_io,
+    .save_flash = &save_io,
 #endif
 #if HAL_LOG_ENABLED
     .log_flash = &log_io,
@@ -1041,9 +1088,8 @@ void hal_backlight(uint8_t pct) { backlight(pct); }
 
 void hal_reset(void)
 {
-#if defined(HAL_SERIAL_CONSOLE)
-    /* Let the last byte of the reply leave the shift register first. */
-    for (uint32_t n = 0; n < 1000000u && usart_flag_get(USART0, USART_FLAG_TC) == RESET; n++) { }
+#if defined(HAL_SERIAL_CONSOLE) && HAL_SERIAL_ENABLED
+    serial_drain();                        /* let the reply leave first */
 #endif
     NVIC_SystemReset();
 }

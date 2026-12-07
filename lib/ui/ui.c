@@ -417,7 +417,26 @@ int fb_stock_h(int den)
     return stock_fonts[0].rows / den;
 }
 
-int fb_stock_w(const char *s, int gap, int den)
+/* The widest digit, from the font's metrics (computed once). */
+static int stock_tab_w(const stock_font_t *F)
+{
+    static int w = -1;
+    if (w < 0) {
+        w = 0;
+        for (char c = '0'; c <= '9'; c++) {
+            int gi = stock_index(c);
+            if (gi >= 0 && stock_glyph_w(F, c, gi) > w) w = stock_glyph_w(F, c, gi);
+        }
+    }
+    return w;
+}
+
+static int stock_adv(const stock_font_t *F, char ch, int gi, bool tab)
+{
+    return tab && ch >= '0' && ch <= '9' ? stock_tab_w(F) : stock_glyph_w(F, ch, gi);
+}
+
+int fb_stock_w(const char *s, int gap, int den, bool tab)
 {
     if (den < 1) den = 1;
     const stock_font_t *F = &stock_fonts[0];
@@ -425,14 +444,14 @@ int fb_stock_w(const char *s, int gap, int den)
     for (; *s; s++) {
         int gi = stock_index(*s);
         if (gi < 0) continue;
-        w += stock_glyph_w(F, *s, gi) + gap;
+        w += stock_adv(F, *s, gi, tab) + gap;
         n++;
     }
     if (n) w -= gap;                      /* no trailing gap */
     return w / den;
 }
 
-void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, rgb565_t c)
+void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, bool tab, rgb565_t c)
 {
     if (den < 1) den = 1;
     const stock_font_t *F = &stock_fonts[0];
@@ -442,16 +461,17 @@ void fb_stock_text(fb_t *f, int x, int y, const char *s, int gap, int den, rgb56
         if (gi < 0) continue;
         const uint8_t *bits = F->bits + (size_t)gi * F->cols * F->colbytes;
         int left = F->met[gi].left, wide = stock_glyph_w(F, *s, gi);
+        int adv = stock_adv(F, *s, gi, tab), pad = (adv - wide) / 2;   /* centred in its cell */
         for (int col = 0; col < wide; col++) {
             int sx = left + col;
             if (*s == 'O' && sx > STOCK_O_MIRROR / 2) sx = STOCK_O_MIRROR - sx;
             for (int row = 0; row < F->rows; row++) {
                 /* column-major, MSB of each byte is the topmost pixel */
                 if (bits[sx * F->colbytes + (row >> 3)] & (0x80u >> (row & 7)))
-                    fb_px(f, x + col / den, y + row / den, c);
+                    fb_px(f, x + (pad + col) / den, y + row / den, c);
             }
         }
-        x += (wide + gap) / den;
+        x += (adv + gap) / den;
     }
 }
 
@@ -505,15 +525,15 @@ static void horizon(fb_t *f, const theme_t *th, int w)
 void screen_measure(fb_t *f, const theme_t *th, const char *reading,
                     const char *unit, const char *mode,
                     const softkey_t *keys, int nkeys,
-                    const char *range_val, const char *func_val)
+                    const char *range_val, const char *func_val, bool tab)
 {
     const int w = SCR_W - RAIL_W;
     fb_clear(f, th->bg);
     fb_rect(f, 0, BAR_H, w, SCR_H - BAR_H - FOOT_H, th->bg);
     horizon(f, th, w);
     chrome(f, th, mode);
-    fb_stock_text(f, w - 12 - fb_stock_w(reading, 6, 1), BAR_H + 14,
-                  reading, 6, 1, th->fg);
+    fb_stock_text(f, w - 12 - fb_stock_w(reading, 6, 1, tab), BAR_H + 14,
+                  reading, 6, 1, tab, th->fg);
     fb_text(f, w - 12 - fb_text_w(unit, 4), BAR_H + 120, unit, 4, th->accent);
     footer(f, th, range_val, func_val);
     rail(f, th, keys, nkeys);
@@ -721,6 +741,47 @@ void screen_menu_ex(fb_t *f, const theme_t *th, const char *title,
         int track = rows * 30, y0 = BAR_H + 6;
         fb_rect(f, w - 8, y0, 3, track, th->grid);
         fb_rect(f, w - 8, y0 + track * first / n, 3, track * rows / n, th->dim);
+    }
+    rail(f, th, keys, nkeys);
+}
+
+/* ---- QR codes (B42) ------------------------------------------------------- */
+
+void ui_qr(fb_t *f, int x, int y, int m, const uint8_t *bits, int n)
+{
+    int side = (n + 8) * m;
+    fb_rect(f, x, y, side, side, RGB(255, 255, 255));
+    for (int my = 0; my < n; my++)
+        for (int mx = 0; mx < n; mx++) {
+            int i = my * n + mx;
+            if (bits[i >> 3] >> (i & 7) & 1)
+                fb_rect(f, x + (4 + mx) * m, y + (4 + my) * m, m, m, RGB(0, 0, 0));
+        }
+}
+
+void screen_qr_info(fb_t *f, const theme_t *th, const char *title,
+                    const char *const *lines, int n,
+                    const uint8_t *qr_a, int size_a, const uint8_t *qr_b, int size_b,
+                    const softkey_t *keys, int nkeys)
+{
+    const int w = SCR_W - RAIL_W;
+    fb_clear(f, th->bg);
+    chrome(f, th, 0);
+    fb_text(f, 12, BAR_H / 2 - 6, title, 2, th->chrome_fg);
+    int y = BAR_H + 12;
+    for (int i = 0; i < n; i++, y += 24)
+        fb_text(f, 14, y, lines[i] ? lines[i] : "", 2, i == 0 ? th->fg : th->dim);
+    /* Codes below the text, as big as the space allows (2 px a module at least). */
+    const uint8_t *q[2] = { qr_a, qr_b };
+    const int sz[2] = { size_a, size_b };
+    int box = SCR_H - 6 - (y + 2), x = 14;
+    for (int i = 0; i < 2; i++) {
+        if (!q[i] || sz[i] < 21) continue;
+        int mods = sz[i] + 8, m = box / mods;
+        if (m > (w / 2 - 20) / mods) m = (w / 2 - 20) / mods;
+        if (m < 2) continue;
+        ui_qr(f, x, y + 2, m, q[i], sz[i]);
+        x += mods * m + 20;
     }
     rail(f, th, keys, nkeys);
 }

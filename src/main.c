@@ -67,7 +67,10 @@ static app_t app;
 static void log_write(const char *s, size_t n)
 {
     rtt_write(s, n);
-    hal_console_write(s, n);
+    /* While the ESP32 front end holds the link, the port carries only
+     * replies and framed records: a status line would be taken for a reply
+     * (B42). RTT still gets everything. */
+    if (!app.link) hal_console_write(s, n);
 }
 
 static void log_puts(const char *s) { log_write(s, strlen(s)); }

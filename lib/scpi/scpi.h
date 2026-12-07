@@ -15,8 +15,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define SCPI_LINE_MAX   128
-#define SCPI_MAX_ARGS     4
+#define SCPI_LINE_MAX   320   /* SYST:LINK:QR carries 282 base64 characters (B42) */
+#define SCPI_MAX_ARGS     8
 #define SCPI_ERRQ         8
 
 /* SCPI-99 standard error codes used here */
@@ -25,6 +25,7 @@
 #define SCPI_E_PARAM         (-224)    /* illegal parameter value */
 #define SCPI_E_MISSING_PARAM (-109)
 #define SCPI_E_SETTINGS      (-221)    /* settings conflict */
+#define SCPI_E_RANGE         (-222)    /* data out of range */
 #define SCPI_E_QUERY         (-420)    /* query unterminated / not allowed */
 
 typedef struct scpi scpi_t;

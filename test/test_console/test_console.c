@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "flashdump.h"
+#include "txq.h"
 
 static char out[4096];
 static size_t used;
@@ -70,6 +71,41 @@ static void test_bootloader_sized_dump(void)
     TEST_ASSERT_EQUAL(0, strncmp(out, "END 08000000 00002800 ", 22));
 }
 
+/* ---- txq: the serial transmit queue the USART interrupt drains --------- */
+
+static txq_t q;
+
+static void test_txq_fifo_order(void)
+{
+    memset(&q, 0, sizeof q);
+    TEST_ASSERT_EQUAL(3, txq_put(&q, (const uint8_t *)"abc", 3));
+    TEST_ASSERT_EQUAL('a', txq_get(&q));
+    TEST_ASSERT_EQUAL('b', txq_get(&q));
+    TEST_ASSERT_EQUAL('c', txq_get(&q));
+    TEST_ASSERT_EQUAL(-1, txq_get(&q));
+}
+
+static void test_txq_wraps(void)
+{
+    memset(&q, 0, sizeof q);
+    uint8_t b[700];
+    for (int i = 0; i < 700; i++) b[i] = (uint8_t)i;
+    for (int round = 0; round < 5; round++) {
+        TEST_ASSERT_EQUAL(700, txq_put(&q, b, 700));
+        for (int i = 0; i < 700; i++) TEST_ASSERT_EQUAL(i & 0xFF, txq_get(&q));
+    }
+    TEST_ASSERT_EQUAL(TXQ_SIZE - 1, txq_free(&q));
+}
+
+static void test_txq_full_accepts_partial(void)
+{
+    memset(&q, 0, sizeof q);
+    uint8_t b[1100] = { 0 };
+    TEST_ASSERT_EQUAL(TXQ_SIZE - 1, txq_put(&q, b, sizeof b));
+    TEST_ASSERT_EQUAL(0, txq_free(&q));
+    TEST_ASSERT_EQUAL(0, txq_put(&q, b, 1));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -77,5 +113,8 @@ int main(void)
     RUN_TEST(test_crc32_continues_across_chunks);
     RUN_TEST(test_emit_matches_golden_text);
     RUN_TEST(test_bootloader_sized_dump);
+    RUN_TEST(test_txq_fifo_order);
+    RUN_TEST(test_txq_wraps);
+    RUN_TEST(test_txq_full_accepts_partial);
     return UNITY_END();
 }

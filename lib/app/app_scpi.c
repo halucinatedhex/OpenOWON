@@ -20,12 +20,21 @@
 
 #include "clock.h"
 #include "readout.h"
+#include "setreg.h"
+
+/* Not time-critical: size over speed (the meter build is -O2, and the image
+ * must fit 18 bootloader packs; linker/app.ld). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("Os")
+#endif
 
 #define APP(s) ((app_t *)(s)->ctx)
 
 static const char *const fn_name[MEAS_NFUNC] = {
     "VOLT", "VOLT AC", "CURR", "CURR AC", "RES", "FRES", "CONT", "DIOD", "CAP", "FREQ", "TEMP",
 };
+
+const char *app_scpi_fn_name(meas_fn_t fn) { return fn < MEAS_NFUNC ? fn_name[fn] : "NONE"; }
 
 /* ---- helpers ---------------------------------------------------------------- */
 
@@ -87,6 +96,17 @@ static void configure(scpi_t *s, const scpi_call_t *c, meas_fn_t fn)
     if (!apply_range_arg(a, fn, c->argc ? c->argv[0] : NULL)) { scpi_error(s, SCPI_E_PARAM); return; }
     app_select(a, fn);
     a->dirty = true;
+}
+
+static void h_link_qr(scpi_t *s, const scpi_call_t *c)
+{
+    double slot, size;
+    if (c->query) { scpi_error(s, SCPI_E_QUERY); return; }
+    if (c->argc < 3 || !scpi_parse_number(c->argv[0], &slot) || !scpi_parse_number(c->argv[1], &size)) {
+        scpi_error(s, SCPI_E_MISSING_PARAM);
+        return;
+    }
+    if (wifi_qr_set(APP(s), (int)slot, (int)size, c->argv[2])) scpi_error(s, SCPI_E_PARAM);
 }
 
 /* ---- handlers ----------------------------------------------------------------- */
@@ -927,39 +947,15 @@ static void h_log_data(scpi_t *s, const scpi_call_t *c)
  * one line; per point function, value as displayed, unit. Only DCV/VDC is
  * confirmed; the other names follow the pattern (docs/scpi.md). Our log keeps
  * SI values, so each is formatted on the range that would hold it. */
-static const char *const rec_fn[MEAS_NFUNC] = {
-    "DCV", "ACV", "DCI", "ACI", "RES", "RES", "CONT", "DIOD", "CAP", "FREQ", "TEMP",
-};
-
 static void rec_point(char *out, size_t cap, uint8_t fn, uint8_t tag, float f)
 {
-    if (!isfinite(f)) { snprintf(out, cap, "%s,overload,", (tag & 0x20) ? "POW" : rec_fn[fn]); return; }
-    double v = f;
-    char num[24], unit[16];
-    if (tag & 0x20) { snprintf(out, cap, "POW,%.6g,W,", v); return; }   /* B21: ours; stock had none */
-    if (tag & 0x18) {                                   /* dBm / dB sessions */
-        snprintf(out, cap, "%s,%.2f,%s,", rec_fn[fn], v, (tag & 0x10) ? "dB" : "dBm");
-        return;
-    }
-    if (fn == MEAS_TEMP) {
-        static const char *const tu[] = { "C", "F", "K" };
-        snprintf(out, cap, "TEMP,%.1f,%s,", v, tu[(tag & 3) % 3]);
-        return;
-    }
-    int code;
-    if (fn == MEAS_FREQ) code = meas_freq_code(v, (tag & 4) != 0);
-    else {
-        int hi = meas_nranges((meas_fn_t)fn) - 1;      /* the smallest range that holds it */
-        for (code = 0; code < hi; code++)
-            if (!readout_overload((meas_fn_t)fn, code, v)) break;
-    }
-    double shown = (fn == MEAS_FREQ && (tag & 4)) ? (v != 0.0 ? 1.0 / v : 0.0) : v;
-    readout_value(num, sizeof num, (meas_fn_t)fn, code, shown, false);
-    const char *u = readout_unit((meas_fn_t)fn, code, (tag & 4) != 0);
+    char num[24], unit[16], u[16];
+    const char *name = app_point_text(fn, tag, f, num, sizeof num, unit, sizeof unit);
+    if (!isfinite(f)) { snprintf(out, cap, "%s,overload,", name); return; }
     size_t j = 0;
-    for (size_t i = 0; u[i] && j < sizeof unit - 1; i++) if (u[i] != ' ') unit[j++] = u[i];
-    unit[j] = 0;
-    snprintf(out, cap, "%s,%s,%s,", fn == MEAS_FREQ && (tag & 4) ? "PER" : rec_fn[fn], num, unit);
+    for (size_t i = 0; unit[i] && j < sizeof u - 1; i++) if (unit[i] != ' ') u[j++] = unit[i];
+    u[j] = 0;
+    snprintf(out, cap, "%s,%s,%s,", name, num, u);
 }
 
 static void h_int_record(scpi_t *s, const scpi_call_t *c)
@@ -980,6 +976,196 @@ static void h_int_record(scpi_t *s, const scpi_call_t *c)
     s->write(s->ctx, "end\r\n", 5);
 }
 
+/* ---- saved readings (forum #331) ------------------------------------------ */
+
+/* SAVE:DATA?: the saved readings in INT:RECord?'s format, each with its own
+ * function and unit. */
+static void h_save_data(scpi_t *s, const scpi_call_t *c)
+{
+    const savelist_t *l = &APP(s)->slist;
+    need_query(s, c, true);
+    if (!c->query) return;
+    uint32_t n = save_count(l);
+    char buf[64];
+    int len = snprintf(buf, sizeof buf, "start:%lu,", (unsigned long)n);
+    s->write(s->ctx, buf, (size_t)len);
+    for (uint32_t i = 0; i < n; i++) {
+        save_entry_t e;
+        if (!save_get(l, i, &e)) break;
+        rec_point(buf, sizeof buf, e.fn < MEAS_NFUNC ? e.fn : 0, e.tag, e.value);
+        s->write(s->ctx, buf, strlen(buf));
+    }
+    s->write(s->ctx, "end\r\n", 5);
+}
+
+static void h_save_count(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, true);
+    scpi_replyf(s, "%lu", (unsigned long)save_count(&APP(s)->slist));
+}
+
+static void h_save_capacity(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, true);
+    scpi_replyf(s, "%lu", (unsigned long)(APP(s)->slist.io ? SAVE_CAP : 0));
+}
+
+static void h_save_take(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, false);
+    if (app_save_point(APP(s)) < 0) scpi_error(s, SCPI_E_SETTINGS);
+}
+
+static void h_save_clear(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, false);
+    if (save_clear(&APP(s)->slist)) scpi_error(s, SCPI_E_SETTINGS);
+    APP(s)->save_sel = 0;
+    APP(s)->dirty = true;
+}
+
+/* SAVE:TIME? n: when reading n (from 1) was saved, ISO 8601, or NONE. */
+static void h_save_time(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, true);
+    double n;
+    save_entry_t e;
+    if (!c->argc || !scpi_parse_number(c->argv[0], &n) || n < 1 ||
+        !save_get(&APP(s)->slist, (uint32_t)n - 1, &e)) {
+        scpi_error(s, SCPI_E_PARAM);
+        return;
+    }
+    if (!e.time) { scpi_reply(s, "NONE"); return; }
+    char b[24];
+    clock_fmt(b, sizeof b, e.time, 'T');
+    scpi_reply(s, b);
+}
+
+/* ---- settings by name (B42) ---------------------------------------------- */
+
+/* Separators of the list can't appear inside a field. */
+static void sr_clean(char *t)
+{
+    for (; *t; t++) if (*t == ';' || *t == '|' || *t == '\r' || *t == '\n') *t = ' ';
+}
+
+static void h_sett_list(scpi_t *s, const scpi_call_t *c)
+{
+    static const char type[] = { 'B', 'E', 'I', 'T', 'A' };
+    app_t *a = APP(s);
+    need_query(s, c, true);
+    if (!c->query) return;
+    for (int i = 0; i < setreg_count(); i++) {
+        const sr_def_t *d = setreg_def(i);
+        char text[24], opt[200], b[260];
+        setreg_text(a, d, text, sizeof text);
+        setreg_options(a, d, opt, sizeof opt);
+        sr_clean(text);
+        sr_clean(opt);
+        int n = snprintf(b, sizeof b, "%s%s|%c|%d|%s|%s", i ? ";" : "", d->name, type[d->type],
+                         setreg_get(a, d), text, opt);
+        if (n > 0) s->write(s->ctx, b, (size_t)n < sizeof b ? (size_t)n : sizeof b - 1);
+    }
+    s->write(s->ctx, "\r\n", 2);
+}
+
+static void h_sett(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (!c->argc) { scpi_error(s, SCPI_E_MISSING_PARAM); return; }
+    const sr_def_t *d = setreg_find(c->argv[0]);
+    if (!d) { scpi_error(s, SCPI_E_PARAM); return; }
+    if (c->query) {
+        char text[24];
+        setreg_text(a, d, text, sizeof text);
+        sr_clean(text);
+        scpi_replyf(s, "%d,%s", setreg_get(a, d), text);
+        return;
+    }
+    double v = 0;
+    if (d->type != SR_ACTION && (c->argc < 2 || !scpi_parse_number(c->argv[1], &v) || v != (int)v)) {
+        scpi_error(s, SCPI_E_PARAM);
+        return;
+    }
+    int e = setreg_set(a, d, (int)v);
+    if (e) scpi_error(s, e);
+}
+
+/* ---- link mode (B42) ------------------------------------------------------- */
+
+static void h_link(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_reply(s, a->link ? "1" : "0"); return; }
+    bool on;
+    if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
+    link_claim(a, on);
+}
+
+/* The ESP32 ends each of its queries with this, so the end of its reply is
+ * known even when a query in front gets no answer (an error): "MARK <n>". */
+static void h_link_mark(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, true);
+    if (!c->query) return;
+    scpi_replyf(s, "MARK %.20s", c->argc ? c->argv[0] : "0");
+}
+
+static void h_state(scpi_t *s, const scpi_call_t *c)
+{
+    need_query(s, c, true);
+    if (!c->query) return;
+    char t[200];
+    link_state_text(APP(s), t, sizeof t);
+    scpi_reply(s, t);
+}
+
+static void h_key(scpi_t *s, const scpi_call_t *c)
+{
+    static const struct { const char *n; app_key_t k; } keys[] = {
+        { "F1", KEY_F1 }, { "F2", KEY_F2 }, { "F3", KEY_F3 }, { "F4", KEY_F4 }, { "F5", KEY_F5 },
+        { "F6", KEY_F6 }, { "V", KEY_V }, { "I", KEY_I }, { "OHM", KEY_OHM }, { "CAP", KEY_CAP },
+        { "FREQ", KEY_FREQ }, { "TEMP", KEY_TEMP }, { "UP", KEY_UP }, { "DOWN", KEY_DOWN },
+        { "LEFT", KEY_LEFT }, { "RIGHT", KEY_RIGHT }, { "RUNSTOP", KEY_RUNSTOP },
+        { "RECORD", KEY_RECORD }, { "UTILITY", KEY_UTILITY }, { "MATH", KEY_MATH }, { "DUAL", KEY_DUAL },
+    };
+    app_t *a = APP(s);
+    if (c->query) { scpi_error(s, SCPI_E_QUERY); return; }
+    if (!c->argc) { scpi_error(s, SCPI_E_MISSING_PARAM); return; }
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        if (!scpi_match_word(c->argv[0], keys[i].n)) continue;
+        a->last_key_at = a->p->millis();
+        if (a->dimmed) { a->dimmed = false; app_apply_prefs(a); }
+        app_key(a, keys[i].k);
+        a->dirty = true;
+        return;
+    }
+    scpi_error(s, SCPI_E_PARAM);
+}
+
+static void copy_arg(char *dst, size_t cap, const scpi_call_t *c, int i)
+{
+    snprintf(dst, cap, "%s", i < c->argc ? c->argv[i] : "");
+}
+
+static void h_link_wifi(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    link_wifi_t *w = &a->wifi;
+    if (c->query) { scpi_error(s, SCPI_E_QUERY); return; }
+    if (c->argc < 1) { scpi_error(s, SCPI_E_MISSING_PARAM); return; }
+    a->link_seen = true;                                  /* a Link is fitted: show the WI-FI rows */
+    copy_arg(w->state, sizeof w->state, c, 0);
+    copy_arg(w->ssid, sizeof w->ssid, c, 1);
+    copy_arg(w->node, sizeof w->node, c, 2);
+    copy_arg(w->ip, sizeof w->ip, c, 3);
+    double r = 0;
+    w->rssi = (int8_t)(c->argc > 4 && scpi_parse_number(c->argv[4], &r) ? r : 0);
+    copy_arg(w->ap_ssid, sizeof w->ap_ssid, c, 5);
+    copy_arg(w->ap_pass, sizeof w->ap_pass, c, 6);
+    a->dirty = true;
+}
+
 static const scpi_cmd_t cmds[] = {
     { "*IDN", h_idn }, { "*RST", h_rst }, { "*CLS", h_cls },
     { "SYSTem:ERRor[:NEXT]", h_err },
@@ -994,6 +1180,10 @@ static const scpi_cmd_t cmds[] = {
     { "SYSTem:BEEPer:GLIDe", h_beep_glid }, { "SYSTem:BEEPer:CLICk", h_beep_clic },
     { "SYSTem:BEEPer:PATTern", h_beep_patt },
     { "SYSTem:REMote", h_remote }, { "SYSTem:LOCal", h_local },
+    { "SYSTem:LINK", h_link }, { "SYSTem:LINK:WIFI", h_link_wifi }, { "SYSTem:LINK:QR", h_link_qr },
+    { "SYSTem:LINK:MARK", h_link_mark },
+    { "SYSTem:STATe", h_state }, { "SYSTem:KEY", h_key },
+    { "SYSTem:SETTing:LIST", h_sett_list }, { "SYSTem:SETTing", h_sett },
     { "SYSTem:DATE", h_sys_date }, { "SYSTem:TIME", h_sys_time },
     { "MEASure", h_meas }, { "MEASure:SHOW", h_meas_show }, { "MEASure2:SHOW", h_meas2_show },
     { "MEASure:POWer", h_meas_pow }, { "MEASure:ENERgy", h_meas_ener },
@@ -1024,6 +1214,9 @@ static const scpi_cmd_t cmds[] = {
     { "LOG:INTerval", h_log_interval }, { "LOG:FUNCtion", h_log_func },
     { "LOG:TRIGger", h_log_point }, { "LOG:DATA", h_log_data },
     { "LOG:TIME", h_log_time },
+    { "SAVE:DATA", h_save_data }, { "SAVE:COUNt", h_save_count },
+    { "SAVE:CAPacity", h_save_capacity }, { "SAVE:TAKE", h_save_take },
+    { "SAVE:CLEar", h_save_clear }, { "SAVE:TIME", h_save_time },
     { "INTernal:RECord", h_int_record },
 };
 

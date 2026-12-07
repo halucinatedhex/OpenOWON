@@ -9,10 +9,14 @@
 #define APP_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "acquire.h"
 #include "datalog.h"
+#include "savelist.h"
+#include "link.h"
+#include "wifipage.h"
 #include "meas.h"
 #include "meas_temp.h"
 #include "menu.h"
@@ -60,11 +64,14 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.1.2"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.0"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
-typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD } app_screen_t;
+typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
 typedef enum { MATH_OFF = 0, MATH_STATS, MATH_DBM } app_math_t;
+/* The F5 shortcut (forum #326): what F5 does where it has no job of its own
+ * (volts, ohms, continuity, diode, capacitance). Stored: append only. */
+typedef enum { F5_SPEED = 0, F5_BEEPER, F5_THEME, F5_OFF, F5_N } app_f5_t;
 
 /* Everything that ends up on screen, as text. Tests assert on this; the
  * renderer draws only from this. */
@@ -86,6 +93,9 @@ typedef struct {
     bool  bar_bipolar;
     float bar_frac;           /* reading / full scale */
     char menu_value[MI_COUNT][20];   /* Utility menu, when open */
+    char wifi_line[WIFI_NLINES][48]; /* B42: Utility -> WI-FI page */
+    uint8_t wifi_nlines;
+    bool wifi_qr;                    /* the page shows its two QR codes */
 } app_view_t;
 
 typedef struct app {
@@ -142,6 +152,7 @@ typedef struct app {
     bool      hold;
     bool      autohold;               /* preference: auto-hold on (B15) */
     bool      bargraph;               /* preference: bar graph under the reading (B37) */
+    bool      fixed_digits;           /* preference: equal-width digits (forum #327; 0.2.0) */
     uint8_t   batt_gauge;             /* preference: APP_GAUGE_AUTO / _ON / _OFF (issue #1) */
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
@@ -170,6 +181,7 @@ typedef struct app {
     uint32_t  baud_set;               /* last rate given to the board */
     int       theme_idx;
     uint8_t   rate;                   /* 0 S, 1 M, 2 F (recorded; acquisition rate not yet wired) */
+    app_f5_t  f5_key;                 /* preference: the F5 shortcut (0.2.0) */
     meas_tunit_t temp_unit;
     bool      db_mode;                /* MATH_DBM shows dB relative to db_ref */
     int32_t   db_ref_centi;           /* dB reference, 0.01 dBm */
@@ -177,6 +189,23 @@ typedef struct app {
     /* remote control */
     scpi_t    scpi;
     bool      remote;                 /* front panel locked except RUN/STOP = local */
+
+    /* link mode (B42): the ESP32 front end's stream */
+    bool      link;                   /* claimed (SYST:LINK ON); never at power-on */
+    bool      link_seen;              /* an ESP32 Link reported Wi-Fi since power-on: the WI-FI rows show (0.2.0) */
+    uint32_t  link_seq;               /* R records sent */
+    uint32_t  link_state_hash;        /* of the last S record */
+    uint32_t  link_view_hash;         /* of the last D record */
+    uint32_t  link_state_at;          /* last state check, ms */
+    uint32_t  link_state_sent;        /* last S record sent, ms (a keepalive every 2 s) */
+    double    link_sec;               /* latest secondary reading, for R records */
+    bool      link_have_sec;
+    uint8_t   wifi_on;                /* preference: the ESP32's radio on (1) or off */
+    uint8_t   wifi_setup_req;         /* Utility -> WI-FI SETUP presses (the ESP32 watches it) */
+    link_wifi_t wifi;                 /* status the ESP32 reports */
+    bool      wifi_page;              /* Utility -> WI-FI SETUP is open */
+    uint8_t   wifi_qr[2][WIFI_QR_BYTES]; /* from the ESP32: join, open the page */
+    uint8_t   wifi_qr_size[2];        /* modules a side, 0: none yet */
 
     /* persistence */
     store_t   store;
@@ -236,6 +265,14 @@ typedef struct app {
     trace_t   rec_trace;              /* the session, resampled for the screen */
     uint32_t  rec_trace_count;        /* log.count when rec_trace was built */
     uint32_t  rec_trace_session;
+
+    /* saved readings (lib/savelist; forum #331) */
+    savelist_t slist;
+    bool      save_key;               /* F5 saves on the measure screen (off at power-on) */
+    int16_t   save_sel;               /* SAVED screen: the row under the cursor */
+    bool      save_clear_armed;       /* CLEAR pressed once: the second press clears */
+    char      save_note[24];          /* "SAVED #3" for a moment on the measure screen */
+    uint32_t  save_note_until;
 
     const theme_t *theme;
     trace_t   trace;
@@ -298,6 +335,8 @@ void app_render(app_t *a);                 /* draw + push changed bands to the p
 void app_scpi_init(app_t *a);
 /* The value MEAS? reports: SI (or C/F/K, or dB/dBm in that math mode). */
 bool app_measurement(const app_t *a, double *v);
+/* FUNC? names without quotes: "VOLT", "VOLT AC", "RES", ... */
+const char *app_scpi_fn_name(meas_fn_t fn);
 /* RANGE? reply text, in stock's exact form ("5 V", "5 K\u03a9", "500 uA", "Hz"). */
 size_t app_scpi_range_text(char *out, size_t cap, meas_fn_t fn, int range, bool period);
 void app_reset_defaults(app_t *a);       /* measurement state (*RST) */
@@ -325,6 +364,15 @@ int  app_rec_start(app_t *a);           /* 0, or -1 with no log storage */
 void app_rec_stop(app_t *a);
 int  app_rec_point(app_t *a);           /* one point now (manual mode) */
 uint8_t app_rec_tag(const app_t *a);    /* what else decides the logged unit */
+/* Saved readings: save what the display shows now. Returns the new count,
+ * -1 full, -2 flash refused or no storage, -3 nothing to save yet. */
+int  app_save_point(app_t *a);
+/* Row i of the SAVED screen, oldest first: "#12  14:05:32" and "1.2345 V DC". */
+bool app_saved_row(const app_t *a, int i, char *lab, size_t ln, char *val, size_t vn);
+/* A logged value as the display shows it, on the range that holds it: the
+ * number and unit (with spaces), and stock's function name for INT:RECord?. */
+const char *app_point_text(uint8_t fn, uint8_t tag, float f, char *num, size_t ncap,
+                           char *unit, size_t ucap);
 /* Time shown across the graph for span index i, in seconds. */
 uint32_t app_span_seconds(int i);
 

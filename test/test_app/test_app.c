@@ -18,6 +18,8 @@
 #include "meas_temp.h"
 #include "sim_board.h"
 #include "sim_flash.h"
+#include "setreg.h"
+#include "wifipage.h"
 
 static app_t app;
 static sim_world_t *w;
@@ -833,7 +835,7 @@ static void test_new_preferences_persist_and_old_records_load(void)
 
     uint8_t rec[SETTINGS_MAX_LEN];
     size_t n = settings_pack(&app, rec, sizeof rec);
-    TEST_ASSERT_EQUAL_size_t(46, n);
+    TEST_ASSERT_TRUE(n >= 47);                                     /* grows by appending (0.2.0) */
     app_t fresh;
     app_init(&fresh, sim_board_platform());
     fresh.dim_idx = 0;
@@ -1693,6 +1695,792 @@ static const char *ask(const char *cmd, uint32_t ms)
     return reply;
 }
 
+/* ---- listable settings (B42): the front end builds its panel from these -- */
+
+static void test_setreg_names_unique_and_cover_menu(void)
+{
+    bool seen[MI_COUNT] = { 0 };
+    for (int i = 0; i < setreg_count(); i++) {
+        const sr_def_t *d = setreg_def(i);
+        TEST_ASSERT_NOT_NULL(d);
+        TEST_ASSERT_TRUE(d->item < MI_COUNT);
+        seen[d->item] = true;
+        for (int j = 0; j < i; j++) TEST_ASSERT_TRUE(strcmp(d->name, setreg_def(j)->name) != 0);
+        TEST_ASSERT_EQUAL_PTR(d, setreg_find(d->name));
+    }
+    for (int m = 0; m < MI_COUNT; m++) TEST_ASSERT_TRUE_MESSAGE(seen[m], menu_labels[m]);
+    TEST_ASSERT_NULL(setreg_find("nonsense"));
+}
+
+static void test_setreg_set_backlight_persists(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("backlight"), 40));
+    TEST_ASSERT_EQUAL_UINT8(40, app.backlight_pct);
+    TEST_ASSERT_EQUAL_UINT8(40, sim_board_backlight());
+    sim_board_run(&app, 4000);
+    reboot();
+    TEST_ASSERT_EQUAL_UINT8(40, app.backlight_pct);
+    TEST_ASSERT_EQUAL_INT(40, setreg_get(&app, setreg_find("backlight")));
+}
+
+static void test_setreg_enum_cycle_theme(void)
+{
+    const sr_def_t *d = setreg_find("theme");
+    TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
+    TEST_ASSERT_EQUAL_INT(APP_NTHEMES - 1, d->max);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 2));
+    TEST_ASSERT_EQUAL_INT(2, app.theme_idx);
+    char t[32];
+    setreg_text(&app, d, t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING(app_themes[2]->name, t);
+    char o[256];
+    setreg_options(&app, d, o, sizeof o);
+    TEST_ASSERT_NOT_NULL(strstr(o, app_themes[0]->name));
+    TEST_ASSERT_NOT_NULL(strstr(o, app_themes[APP_NTHEMES - 1]->name));
+}
+
+static void test_setreg_out_of_range_rejected(void)
+{
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, setreg_find("backlight"), 5));
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, setreg_find("theme"), APP_NTHEMES));
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, setreg_find("beeper"), 2));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("beep_attack"), 17));    /* any value in range */
+    TEST_ASSERT_EQUAL_UINT8(17, app.snd.attack_ms);
+    TEST_ASSERT_EQUAL_INT(SND_CUSTOM, app.snd.style);
+}
+
+static void test_setreg_readonly_rejected(void)
+{
+    TEST_ASSERT_EQUAL_INT(-221, setreg_set(&app, setreg_find("version"), 1));
+    char t[32];
+    setreg_text(&app, setreg_find("version"), t, sizeof t);
+    TEST_ASSERT_EQUAL_STRING(APP_VERSION, t);
+}
+
+static void test_scpi_setting_list_parses(void)
+{
+    static char big[4096];
+    sim_board_serial_send("SYST:SETT:LIST?");
+    sim_board_run(&app, 20);
+    TEST_ASSERT_TRUE(sim_board_serial_take(big, sizeof big));
+    int n = 0;
+    for (char *e = strtok(big, ";"); e; e = strtok(NULL, ";"), n++) {
+        int bars = 0;
+        for (char *p = e; *p; p++) bars += *p == '|';
+        TEST_ASSERT_EQUAL_INT_MESSAGE(4, bars, e);
+        char name[24];
+        TEST_ASSERT_EQUAL_INT(1, sscanf(e, "%23[^|]", name));
+        TEST_ASSERT_NOT_NULL_MESSAGE(setreg_find(name), name);
+    }
+    TEST_ASSERT_EQUAL_INT(setreg_count(), n);
+    TEST_ASSERT_EQUAL_STRING("100,100%", ask("SYST:SETT? backlight", 5));
+    ask("SYST:SETT backlight,30", 5);
+    TEST_ASSERT_EQUAL_UINT8(30, app.backlight_pct);
+    ask("SYST:SETT backlight,3", 5);
+    TEST_ASSERT_EQUAL_STRING("-222,\"Data out of range\"", ask("SYST:ERR?", 5));
+}
+
+static void test_settings_len_47_and_old_46_record_defaults_wifi_on(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(1, app.wifi_on);
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app.wifi_on = 0;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 47);                                     /* 0.2.0 appends after it */
+    TEST_ASSERT_EQUAL_UINT8(0, rec[46]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    fresh.wifi_on = 1;
+    settings_apply(&fresh, rec, 46, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(1, fresh.wifi_on);
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(0, fresh.wifi_on);
+}
+
+/* ---- 0.2.0: CLICK VOLUME (forum #325) -------------------------------------- */
+
+static void test_settings_click_volume_round_trip(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    const uint8_t ok[] = { 0, 10, 100 };
+    for (int i = 0; i < 3; i++) {
+        app.snd.click_vol = ok[i];
+        size_t n = settings_pack(&app, rec, sizeof rec);
+        TEST_ASSERT_TRUE(n >= 48);
+        TEST_ASSERT_EQUAL_UINT8(ok[i], rec[47]);
+        fresh.snd.click_vol = 55;
+        settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+        TEST_ASSERT_EQUAL_UINT8(ok[i], fresh.snd.click_vol);
+    }
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    fresh.snd.click_vol = 40;
+    rec[47] = 5;   settings_apply(&fresh, rec, n, SETTINGS_VERSION); TEST_ASSERT_EQUAL_UINT8(40, fresh.snd.click_vol);
+    rec[47] = 101; settings_apply(&fresh, rec, n, SETTINGS_VERSION); TEST_ASSERT_EQUAL_UINT8(40, fresh.snd.click_vol);
+}
+
+static void test_settings_old_record_keeps_click_default(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app.snd.click_vol = 0;
+    settings_pack(&app, rec, sizeof rec);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    sound_init(&fresh.snd);                                       /* as a fresh meter */
+    settings_apply(&fresh, rec, 47, SETTINGS_VERSION);            /* a 0.1.2 record */
+    TEST_ASSERT_EQUAL_UINT8(50, fresh.snd.click_vol);
+}
+
+static void test_menu_click_volume_steps(void)
+{
+    char b[24];
+    menu_value(&app, MI_CLICK_VOL, b, sizeof b); TEST_ASSERT_EQUAL_STRING("50%", b);   /* default */
+    TEST_ASSERT_EQUAL_STRING("CLICK VOLUME", menu_labels[MI_CLICK_VOL]);
+    app_key(&app, KEY_UTILITY);
+    menu_goto(MI_CLICK_VOL);
+    for (int i = 0; i < 6; i++) app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_UINT8(100, app.snd.click_vol);              /* stops at 100% */
+    for (int i = 0; i < 9; i++) app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(10, app.snd.click_vol);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(0, app.snd.click_vol);
+    menu_value(&app, MI_CLICK_VOL, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    app_key(&app, KEY_LEFT);
+    TEST_ASSERT_EQUAL_UINT8(0, app.snd.click_vol);                /* stops at OFF */
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_UINT8(10, app.snd.click_vol);
+    TEST_ASSERT_EQUAL_UINT8(100, app.snd.volume);                 /* beep volume untouched */
+}
+
+static void test_setreg_click_volume(void)
+{
+    const sr_def_t *d = setreg_find("click_volume");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, app.snd.click_vol);
+    TEST_ASSERT_EQUAL_INT(0, setreg_get(&app, d));
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, 5));
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 70));
+    TEST_ASSERT_EQUAL_STRING("70,70%", ask("SYST:SETT? click_volume", 5));
+}
+
+/* ---- 0.2.0: the F5 shortcut key (forum #326) ------------------------------- */
+
+static void test_f5_default_cycles_speed(void)
+{
+    TEST_ASSERT_EQUAL_INT(F5_SPEED, app.f5_key);
+    app_select(&app, MEAS_DCV);
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);
+    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(2, app.rate);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SPEED", app.view.key_label[4]);
+    TEST_ASSERT_EQUAL_STRING("HIGH", app.view.key_value[4]);
+    app_key(&app, KEY_F5); TEST_ASSERT_EQUAL_UINT8(0, app.rate);     /* wraps */
+    TEST_ASSERT_TRUE(app.dirty);                                      /* saved like a menu change */
+}
+
+static void test_f5_keeps_its_own_jobs(void)
+{
+    app_select(&app, MEAS_FREQ);
+    bool per = app.period;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.period != per);
+    app_select(&app, MEAS_TEMP);
+    int r = app.range[MEAS_TEMP];
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT((r + 1) % 3, app.range[MEAS_TEMP]);
+    app_select(&app, MEAS_DCI);
+    int ri = app.range[MEAS_DCI];
+    app_key(&app, KEY_F5);
+    if (app.view.key_off & (1u << 4)) TEST_ASSERT_EQUAL_INT(ri, app.range[MEAS_DCI]);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("INPUT", app.view.key_label[4]);
+    app_select(&app, MEAS_ACV);
+    app_key(&app, KEY_MATH); app_key(&app, KEY_MATH);                 /* dBm */
+    TEST_ASSERT_EQUAL_INT(MATH_DBM, app.math);
+    int ref = app.rref_idx;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT((ref + 1) % MEAS_NRREF, app.rref_idx);
+    app.math = MATH_OFF;
+    app_select(&app, MEAS_DCV);
+    app.screen = SCREEN_GRAPH;
+    bool paused = app.graph_paused;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.graph_paused != paused);
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);                             /* none of these touched speed */
+}
+
+static void test_f5_beeper_and_theme(void)
+{
+    app.f5_key = F5_BEEPER;
+    app_select(&app, MEAS_OHM2);
+    bool b = app.beeper;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(app.beeper != b);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("BEEPER", app.view.key_label[4]);
+    app.f5_key = F5_THEME;
+    app_select(&app, MEAS_CAP);
+    int th = app.theme_idx;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT((th + 1) % APP_NTHEMES, app.theme_idx);
+    TEST_ASSERT_EQUAL_PTR(app_themes[app.theme_idx], app.theme);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("THEME", app.view.key_label[4]);
+}
+
+/* ---- 0.2.0: saved readings (forum #329/#331) -------------------------------- */
+
+static char srow_l[32], srow_v[40];
+static const char *srow(int i)
+{
+    TEST_ASSERT_TRUE(app_saved_row(&app, i, srow_l, sizeof srow_l, srow_v, sizeof srow_v));
+    return srow_v;
+}
+
+static void test_saved_f5_is_the_shortcut_until_save_key(void)
+{
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(1, app.rate);
+    TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
+    app.save_key = true;
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[4]);
+}
+
+static void test_saved_mixed_units_in_one_list(void)
+{
+    app.save_key = true;
+    w->dcv = 1.2345;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);                     /* not the shortcut */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVED #1", app.view.sub);
+    app_key(&app, KEY_OHM);
+    w->ohm = 4700.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F5);
+    app_select(&app, MEAS_DCI);
+    w->dci = 0.0123;
+    sim_board_run(&app, 1500);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVE", app.view.key_label[4]);  /* over INPUT */
+    int r = app.range[MEAS_DCI];
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_DCI]);            /* the jack stays */
+    TEST_ASSERT_EQUAL_UINT32(3, save_count(&app.slist));
+    TEST_ASSERT_EQUAL_STRING("1.2345 V DC", srow(0));
+    TEST_ASSERT_EQUAL_STRING("#1", srow_l);                   /* no clock set */
+    TEST_ASSERT_EQUAL_STRING("4.7000 kOhm", srow(1));
+    TEST_ASSERT_NOT_NULL(strstr(srow(2), "A DC"));
+    TEST_ASSERT_EQUAL_STRING("3", ask("SAVE:COUNt?", 5));
+}
+
+static void test_saved_scpi(void)
+{
+    w->dcv = 2.5;
+    sim_board_run(&app, 1000);
+    TEST_ASSERT_EQUAL_STRING("169", ask("SAVE:CAPacity?", 5));
+    ask("SAVE:TAKE", 5);
+    app_key(&app, KEY_OHM);
+    w->ohm = 4700.0;
+    sim_board_run(&app, 1000);
+    ask("SAVE:TAKE", 5);
+    TEST_ASSERT_EQUAL_STRING("start:2,DCV,2.5000,VDC,RES,4.7000,kOhm,end", ask("SAVE:DATA?", 5));
+    ask("SAVE:CLEar", 5);
+    TEST_ASSERT_EQUAL_STRING("0", ask("SAVE:COUNt?", 5));
+    TEST_ASSERT_EQUAL_STRING("start:0,end", ask("SAVE:DATA?", 5));
+}
+
+static void test_saved_temperature_and_frequency_save_too(void)
+{
+    app.save_key = true;
+    app_select(&app, MEAS_TEMP);
+    w->temp_c = 25.0;
+    w->cj_c = 25.0;
+    sim_board_run(&app, 4000);                                /* type K: the cold junction first */
+    int r = app.range[MEAS_TEMP];
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_INT(r, app.range[MEAS_TEMP]);           /* the sensor stays */
+    TEST_ASSERT_EQUAL_STRING("SAVED #1", app.save_note);
+    app_select(&app, MEAS_FREQ);
+    w->freq = 1000.0;
+    sim_board_run(&app, 2000);
+    bool per = app.period;
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_TRUE(per == app.period);
+    TEST_ASSERT_EQUAL_STRING("SAVED #2", app.save_note);
+    TEST_ASSERT_EQUAL_UINT32(2, save_count(&app.slist));
+}
+
+static void test_saved_screen_keys(void)
+{
+    app_key(&app, KEY_RECORD); TEST_ASSERT_EQUAL_INT(SCREEN_RECORD, app.screen);
+    app_key(&app, KEY_RECORD); TEST_ASSERT_EQUAL_INT(SCREEN_SAVED, app.screen);
+    app_key(&app, KEY_RECORD); TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
+    app_key(&app, KEY_RECORD); app_key(&app, KEY_RECORD);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVE KEY", app.view.key_label[0]);
+    TEST_ASSERT_EQUAL_STRING("OFF", app.view.key_value[0]);
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_TRUE(app.save_key);
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    for (int i = 0; i < 3; i++) TEST_ASSERT_TRUE(app_save_point(&app) > 0);
+    app_key(&app, KEY_F2);                                    /* DELETE LAST */
+    TEST_ASSERT_EQUAL_UINT32(2, save_count(&app.slist));
+    app_key(&app, KEY_F3);                                    /* CLEAR: asks first */
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SURE?", app.view.key_value[2]);
+    TEST_ASSERT_EQUAL_UINT32(2, save_count(&app.slist));
+    app_key(&app, KEY_F3);
+    TEST_ASSERT_EQUAL_UINT32(0, save_count(&app.slist));
+    app_key(&app, KEY_F5);                                    /* EXIT */
+    TEST_ASSERT_EQUAL_INT(SCREEN_MEASURE, app.screen);
+    TEST_ASSERT_TRUE(app.save_key);                           /* stays on until turned off */
+}
+
+static void test_saved_overload_and_full(void)
+{
+    app.save_key = true;
+    app.autorange = false;
+    app.range[MEAS_DCV] = 0;
+    w->dcv = 3.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_STRING("OVERLOAD", srow(0));
+    while (save_add(&app.slist, 1.0f, MEAS_DCV, 0, 0) > 0) { }
+    app_key(&app, KEY_F5);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVED: FULL", app.view.sub);
+}
+
+static void test_saved_without_storage(void)
+{
+    static platform_t bare;
+    bare = *sim_board_platform();
+    bare.save_flash = NULL;
+    app_init(&app, &bare);
+    app.save_key = true;
+    w->dcv = 1.0;
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_F5);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("SAVED: NO STORAGE", app.view.sub);
+    TEST_ASSERT_EQUAL_STRING("0", ask("SAVE:CAPacity?", 5));
+}
+
+static void test_f5_off_does_nothing(void)
+{
+    app.f5_key = F5_OFF;
+    app_select(&app, MEAS_DCV);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_EQUAL_UINT8(0, app.rate);
+    app_build_view(&app);
+    TEST_ASSERT_EQUAL_STRING("", app.view.key_label[4]);
+}
+
+static void test_settings_f5_round_trip_and_old_record(void)
+{
+    uint8_t rec[SETTINGS_MAX_LEN];
+    app.f5_key = F5_THEME;
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 49);
+    TEST_ASSERT_EQUAL_UINT8(F5_THEME, rec[48]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    fresh.f5_key = F5_SPEED;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT(F5_THEME, fresh.f5_key);
+    rec[48] = F5_N;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_INT(F5_THEME, fresh.f5_key);                   /* out of range: ignored */
+    fresh.f5_key = F5_SPEED;
+    settings_apply(&fresh, rec, 48, SETTINGS_VERSION);               /* no byte 48: default kept */
+    TEST_ASSERT_EQUAL_INT(F5_SPEED, fresh.f5_key);
+}
+
+static void test_menu_and_setreg_f5_key(void)
+{
+    char b[24];
+    TEST_ASSERT_EQUAL_STRING("F5 KEY", menu_labels[MI_F5_KEY]);
+    menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("SPEED", b);
+    app_key(&app, KEY_UTILITY);
+    menu_goto(MI_F5_KEY);
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_EQUAL_INT(F5_BEEPER, app.f5_key);
+    app_key(&app, KEY_LEFT); app_key(&app, KEY_LEFT);                 /* wraps to OFF */
+    TEST_ASSERT_EQUAL_INT(F5_OFF, app.f5_key);
+    menu_value(&app, MI_F5_KEY, b, sizeof b); TEST_ASSERT_EQUAL_STRING("OFF", b);
+    const sr_def_t *d = setreg_find("f5_key");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(SR_ENUM, d->type);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, F5_BEEPER));
+    TEST_ASSERT_EQUAL_INT(F5_BEEPER, app.f5_key);
+    TEST_ASSERT_EQUAL_INT(-222, setreg_set(&app, d, F5_N));
+}
+
+/* ---- 0.2.0: DIGITS FIXED / STOCK (forum #327) ----------------------------- */
+
+static void test_digits_option(void)
+{
+    char b[24];
+    TEST_ASSERT_TRUE(app.fixed_digits);                           /* FIXED by default */
+    TEST_ASSERT_EQUAL_STRING("DIGITS", menu_labels[MI_DIGITS]);
+    menu_value(&app, MI_DIGITS, b, sizeof b); TEST_ASSERT_EQUAL_STRING("FIXED", b);
+    app_key(&app, KEY_UTILITY);
+    menu_goto(MI_DIGITS);
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_FALSE(app.fixed_digits);
+    menu_value(&app, MI_DIGITS, b, sizeof b); TEST_ASSERT_EQUAL_STRING("STOCK", b);
+    app_key(&app, KEY_RIGHT);
+    TEST_ASSERT_TRUE(app.fixed_digits);
+    const sr_def_t *d = setreg_find("fixed_digits");
+    TEST_ASSERT_NOT_NULL(d);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, d, 0));
+    TEST_ASSERT_FALSE(app.fixed_digits);
+
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 50);
+    TEST_ASSERT_EQUAL_UINT8(0, rec[49]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    fresh.fixed_digits = true;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_FALSE(fresh.fixed_digits);
+    rec[49] = 2;
+    fresh.fixed_digits = true;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_TRUE(fresh.fixed_digits);                         /* out of range: ignored */
+    rec[49] = 0;
+    settings_apply(&fresh, rec, 49, SETTINGS_VERSION);            /* an older record */
+    TEST_ASSERT_TRUE(fresh.fixed_digits);
+}
+
+/* ---- 0.2.0: WI-FI rows only with a Link fitted ------------------------------ */
+
+static bool menu_reaches(menu_item_t it)
+{
+    if (!app.menu_open) app_key(&app, KEY_UTILITY);
+    for (int n = 0; n < 2 * MI_COUNT; n++) {
+        if (app.menu_sel == (int)it) return true;
+        app_key(&app, KEY_DOWN);
+    }
+    return false;
+}
+
+static void test_menu_hides_wifi_without_link(void)
+{
+    TEST_ASSERT_FALSE(app.link_seen);
+    TEST_ASSERT_FALSE(menu_reaches(MI_WIFI));
+    TEST_ASSERT_FALSE(menu_reaches(MI_WIFI_SETUP));
+    TEST_ASSERT_TRUE(menu_reaches(MI_BAUD));
+    app_key(&app, KEY_UP);                                        /* and not going up either */
+    TEST_ASSERT_TRUE(app.menu_sel != MI_WIFI_SETUP && app.menu_sel != MI_WIFI);
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_WIFI));
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_BAUD));
+    ask("SYST:LINK ON", 5);                                       /* the installer's Live view, no Link */
+    ask("SYST:LINK OFF", 5);
+    TEST_ASSERT_FALSE(app.link_seen);
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_WIFI));
+}
+
+static void test_menu_shows_wifi_after_link(void)
+{
+    ask("SYST:LINK:WIFI connected,home,openowon-1234,192.168.1.9", 5);
+    TEST_ASSERT_TRUE(app.link_seen);
+    TEST_ASSERT_TRUE(menu_reaches(MI_WIFI));
+    TEST_ASSERT_TRUE(menu_reaches(MI_WIFI_SETUP));
+    ask("SYST:LINK OFF", 5);
+    TEST_ASSERT_TRUE(app.link_seen);                              /* stays: no flicker */
+    TEST_ASSERT_TRUE(menu_reaches(MI_WIFI));
+}
+
+static void test_setreg_wifi_still_by_name(void)
+{
+    TEST_ASSERT_FALSE(app.link_seen);
+    TEST_ASSERT_EQUAL_INT(0, setreg_set(&app, setreg_find("wifi"), 0));
+    TEST_ASSERT_EQUAL_UINT8(0, app.wifi_on);
+}
+
+/* ---- the Wi-Fi page (B42) ------------------------------------------------- */
+
+static void b64(const uint8_t *b, size_t n, char *o)
+{
+    static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t k = 0;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)b[i] << 16 | (i + 1 < n ? (uint32_t)b[i + 1] << 8 : 0) | (i + 2 < n ? b[i + 2] : 0);
+        o[k++] = t[v >> 18 & 63];
+        o[k++] = t[v >> 12 & 63];
+        o[k++] = i + 1 < n ? t[v >> 6 & 63] : '=';
+        o[k++] = i + 2 < n ? t[v & 63] : '=';
+    }
+    o[k] = 0;
+}
+
+/* The ESP32 encodes the QR codes and sends the modules (no encoder fits
+ * in the meter's flash). */
+static void test_wifi_qr_bitmap_received(void)
+{
+    uint8_t bits[(21 * 21 + 7) / 8];
+    for (size_t i = 0; i < sizeof bits; i++) bits[i] = (uint8_t)(i * 37);
+    char enc[120], cmd[200];
+    b64(bits, sizeof bits, enc);
+    snprintf(cmd, sizeof cmd, "SYST:LINK:QR 0,21,\"%s\"", enc);
+    ask(cmd, 5);
+    TEST_ASSERT_EQUAL_UINT8(21, app.wifi_qr_size[0]);
+    TEST_ASSERT_EQUAL_MEMORY(bits, app.wifi_qr[0], sizeof bits);
+    b64(bits, sizeof bits - 1, enc);                     /* one byte short */
+    snprintf(cmd, sizeof cmd, "SYST:LINK:QR 1,21,\"%s\"", enc);
+    ask(cmd, 5);
+    TEST_ASSERT_EQUAL_UINT8(0, app.wifi_qr_size[1]);
+    TEST_ASSERT_EQUAL_STRING("-224,\"Illegal parameter value\"", ask("SYST:ERR?", 5));
+    ask("SYST:LINK:QR 1,22,\"AAAA\"", 5);                /* not a QR size */
+    TEST_ASSERT_EQUAL_UINT8(0, app.wifi_qr_size[1]);
+}
+
+static void send_qr(int slot, int size)
+{
+    static uint8_t bits[WIFI_QR_BYTES];
+    static char enc[400], cmd[440];
+    memset(bits, 0x5a, sizeof bits);
+    b64(bits, ((size_t)size * (size_t)size + 7) / 8, enc);
+    snprintf(cmd, sizeof cmd, "SYST:LINK:QR %d,%d,\"%s\"", slot, size, enc);
+    ask(cmd, 5);
+    TEST_ASSERT_EQUAL_UINT8(size, app.wifi_qr_size[slot]);
+}
+
+static void open_wifi_page(void)
+{
+    app_key(&app, KEY_UTILITY);
+    app.menu_sel = MI_WIFI_SETUP;
+    app_key(&app, KEY_RIGHT);
+    sim_board_run(&app, 300);
+}
+
+static bool view_has(const char *needle)
+{
+    for (int i = 0; i < app.view.wifi_nlines; i++) if (strstr(app.view.wifi_line[i], needle)) return true;
+    return false;
+}
+
+static void test_wifi_page_shows_setup_credentials(void)
+{
+    ask("SYST:LINK:WIFI \"setup\",\"\",\"bench-meter\",\"192.168.4.1\",0,\"OpenOWON-Setup-bench\",\"k7pq29xx\"", 20);
+    open_wifi_page();
+    TEST_ASSERT_TRUE(app.wifi_page);
+    TEST_ASSERT_TRUE(view_has("OpenOWON-Setup-bench"));
+    TEST_ASSERT_TRUE(view_has("k7pq29xx"));
+    TEST_ASSERT_FALSE(app.view.wifi_qr);                /* no codes sent yet */
+    send_qr(0, 33);
+    send_qr(1, 41);                                     /* the largest: one 320-char line */
+    sim_board_run(&app, 300);
+    TEST_ASSERT_TRUE(app.view.wifi_qr);
+    ask("SYST:LINK:WIFI \"connected\",\"Home\",\"bench-meter\",\"192.168.1.42\",-55,\"\",\"\"", 20);
+    sim_board_run(&app, 300);
+    TEST_ASSERT_TRUE(view_has("Home"));
+    TEST_ASSERT_TRUE(view_has("bench-meter.local"));
+    TEST_ASSERT_TRUE(view_has("192.168.1.42"));
+    TEST_ASSERT_FALSE(app.view.wifi_qr);                /* QR codes only in setup mode */
+}
+
+static void test_wifi_page_setup_key_increments_request(void)
+{
+    open_wifi_page();
+    TEST_ASSERT_TRUE(view_has("no ESP32"));            /* nothing has reported yet */
+    uint8_t before = app.wifi_setup_req;
+    app_key(&app, KEY_F1);
+    TEST_ASSERT_EQUAL_UINT8(before + 1, app.wifi_setup_req);
+    app_key(&app, KEY_F5);
+    TEST_ASSERT_FALSE(app.wifi_page);
+    TEST_ASSERT_TRUE(app.menu_open);
+}
+
+/* ---- link mode (B42): the ESP32 front end's stream ---------------------- */
+
+#define LINK_LINES_MAX 600
+static char link_lines[LINK_LINES_MAX][200];
+static int link_n;
+
+static void link_run(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 10) {
+        sim_board_run(&app, 10);
+        char l[200];
+        while (sim_board_serial_take(l, sizeof l))
+            if (link_n < LINK_LINES_MAX) snprintf(link_lines[link_n++], sizeof link_lines[0], "%s", l);
+    }
+}
+static void link_clear(void) { link_n = 0; }
+static int link_count(char kind)
+{
+    int n = 0;
+    for (int i = 0; i < link_n; i++) if (link_lines[i][0] == '\x1e' && link_lines[i][1] == kind) n++;
+    return n;
+}
+static const char *link_last(char kind)
+{
+    for (int i = link_n - 1; i >= 0; i--)
+        if (link_lines[i][0] == '\x1e' && link_lines[i][1] == kind) return link_lines[i] + 3;   /* after "\x1eK," */
+    return NULL;
+}
+static const char *link_reply(void)
+{
+    for (int i = 0; i < link_n; i++) if (link_lines[i][0] != '\x1e') return link_lines[i];
+    return NULL;
+}
+static void link_on(void)
+{
+    link_clear();
+    sim_board_serial_send("SYST:LINK ON");
+    link_run(50);
+}
+
+static void test_link_off_by_default_no_records(void)
+{
+    link_clear();
+    link_run(1000);
+    for (int i = 0; i < link_n; i++) TEST_ASSERT_NOT_EQUAL('\x1e', link_lines[i][0]);
+    sim_board_serial_send("SYST:LINK?");
+    link_run(20);
+    TEST_ASSERT_EQUAL_STRING("0", link_reply());
+}
+
+static void test_link_on_streams_R_with_increasing_seq(void)
+{
+    ask("RATE F", 50);
+    w->dcv = 1.2345;
+    link_on();
+    link_clear();
+    link_run(2000);
+    TEST_ASSERT_GREATER_OR_EQUAL(25, link_count('R'));
+    long prev = -1;
+    for (int i = 0; i < link_n; i++) {
+        if (link_lines[i][0] != '\x1e' || link_lines[i][1] != 'R') continue;
+        long seq; char fn[16]; int range; unsigned flags; double v;
+        TEST_ASSERT_EQUAL(5, sscanf(link_lines[i] + 3, "%ld,%15[^,],%d,%x,%lf", &seq, fn, &range, &flags, &v));
+        if (prev >= 0) TEST_ASSERT_EQUAL(prev + 1, seq);
+        prev = seq;
+        TEST_ASSERT_EQUAL_STRING("VOLT", fn);
+        if (!(flags & 2)) TEST_ASSERT_DOUBLE_WITHIN(0.01, 1.2345, v);   /* not a rough hunting sample */
+    }
+}
+
+static void test_link_D_record_matches_view(void)
+{
+    w->dcv = 2.5;
+    link_on();
+    link_run(1500);
+    const char *d = link_last('D');
+    TEST_ASSERT_NOT_NULL(d);
+    char reading[32], unit[32];
+    TEST_ASSERT_EQUAL(2, sscanf(d, "%31[^,],%31[^,]", reading, unit));
+    TEST_ASSERT_EQUAL_STRING(app.view.reading, reading);
+    TEST_ASSERT_EQUAL_STRING(app.view.unit, unit);
+}
+
+static void test_link_S_record_on_function_change_and_on_menu_change(void)
+{
+    link_on();
+    link_run(300);
+    TEST_ASSERT_NOT_NULL(link_last('S'));
+    TEST_ASSERT_NOT_NULL(strstr(link_last('S'), "fn=VOLT;"));
+    link_clear();
+    app_key(&app, KEY_OHM);
+    link_run(200);
+    TEST_ASSERT_NOT_NULL(link_last('S'));
+    TEST_ASSERT_NOT_NULL(strstr(link_last('S'), "fn=RES;"));
+    char before[200];
+    snprintf(before, sizeof before, "%s", strstr(link_last('S'), "cfg="));
+    link_clear();
+    menu_adjust(&app, MI_BACKLIGHT, -1);
+    link_run(200);
+    TEST_ASSERT_NOT_NULL(link_last('S'));
+    TEST_ASSERT_TRUE(strcmp(before, strstr(link_last('S'), "cfg=")) != 0);
+}
+
+static void test_state_query_matches_S(void)
+{
+    link_on();
+    link_run(300);
+    char last[200];
+    snprintf(last, sizeof last, "%s", link_last('S'));
+    link_clear();
+    sim_board_serial_send("SYST:STAT?");
+    link_run(20);
+    TEST_ASSERT_EQUAL_STRING(last, link_reply());
+}
+
+static void test_key_injection_hold(void)
+{
+    TEST_ASSERT_FALSE(app.hold);
+    ask("SYST:KEY RUNSTOP", 20);
+    TEST_ASSERT_TRUE(app.hold);
+    ask("SYST:KEY BOGUS", 20);
+    TEST_ASSERT_EQUAL_STRING("-224,\"Illegal parameter value\"", ask("SYST:ERR?", 5));
+}
+
+static void test_link_wifi_stored(void)
+{
+    ask("SYST:LINK:WIFI \"setup\",\"Home;Net\",\"bench-meter\",\"192.168.4.1\",-55,\"OpenOWON-Setup-bench\",\"k7pq29xx\"", 20);
+    TEST_ASSERT_EQUAL_STRING("setup", app.wifi.state);
+    TEST_ASSERT_EQUAL_STRING("Home;Net", app.wifi.ssid);
+    TEST_ASSERT_EQUAL_STRING("bench-meter", app.wifi.node);
+    TEST_ASSERT_EQUAL_STRING("192.168.4.1", app.wifi.ip);
+    TEST_ASSERT_EQUAL(-55, app.wifi.rssi);
+    TEST_ASSERT_EQUAL_STRING("OpenOWON-Setup-bench", app.wifi.ap_ssid);
+    TEST_ASSERT_EQUAL_STRING("k7pq29xx", app.wifi.ap_pass);
+}
+
+static void test_link_forces_115200_and_restores(void)
+{
+    for (int i = 0; i < 5; i++) menu_adjust(&app, MI_BAUD, -1);
+    TEST_ASSERT_EQUAL_UINT32(9600, sim_board_baud());
+    link_on();
+    TEST_ASSERT_EQUAL_UINT32(115200, sim_board_baud());
+    menu_adjust(&app, MI_BAUD, +1);                     /* a change while claimed */
+    TEST_ASSERT_EQUAL_UINT32(115200, sim_board_baud());
+    ask("SYST:LINK OFF", 20);
+    TEST_ASSERT_EQUAL_UINT32(19200, sim_board_baud());
+}
+
+/* Review fixes (B42): the link must be unambiguous for the ESP32. */
+static void test_link_suppresses_terminal_echo(void)
+{
+    ask("SYST:SETT terminal,1", 20);
+    link_on();
+    link_clear();
+    sim_board_serial_send("SYST:LINK?");
+    link_run(20);
+    TEST_ASSERT_EQUAL_STRING("1", link_reply());          /* the answer, not the echo */
+    ask("SYST:LINK OFF", 20);
+    TEST_ASSERT_TRUE(app.scpi.terminal);                  /* back for the person at the terminal */
+}
+
+static void test_link_state_repeats_as_keepalive(void)
+{
+    link_on();
+    link_run(3000);                                       /* let ranging settle */
+    link_clear();
+    link_run(5000);                                       /* nothing changes */
+    TEST_ASSERT_GREATER_OR_EQUAL(2, link_count('S'));     /* at least every 2 s */
+}
+
+static void test_link_mark_closes_every_query(void)
+{
+    link_on();
+    link_clear();
+    sim_board_serial_send("BOGUS?;SYST:LINK:MARK? 42");  /* an unanswered query, then the mark */
+    link_run(20);
+    TEST_ASSERT_EQUAL_STRING("MARK 42", link_reply());
+}
+
 static void test_scpi_identity_and_errors(void)
 {
     TEST_ASSERT_EQUAL_STRING("OWON,XDM1241,SIM0001," APP_VERSION, ask("*IDN?", 5));
@@ -2432,6 +3220,48 @@ int main(void)
     RUN_TEST(test_power_cut_during_save_keeps_old_settings);
     RUN_TEST(test_fresh_board_boots_defaults);
     RUN_TEST(test_scpi_identity_and_errors);
+    RUN_TEST(test_setreg_names_unique_and_cover_menu);
+    RUN_TEST(test_setreg_set_backlight_persists);
+    RUN_TEST(test_setreg_enum_cycle_theme);
+    RUN_TEST(test_setreg_out_of_range_rejected);
+    RUN_TEST(test_setreg_readonly_rejected);
+    RUN_TEST(test_scpi_setting_list_parses);
+    RUN_TEST(test_settings_len_47_and_old_46_record_defaults_wifi_on);
+    RUN_TEST(test_settings_click_volume_round_trip);
+    RUN_TEST(test_settings_old_record_keeps_click_default);
+    RUN_TEST(test_menu_click_volume_steps);
+    RUN_TEST(test_setreg_click_volume);
+    RUN_TEST(test_f5_default_cycles_speed);
+    RUN_TEST(test_f5_keeps_its_own_jobs);
+    RUN_TEST(test_f5_beeper_and_theme);
+    RUN_TEST(test_saved_f5_is_the_shortcut_until_save_key);
+    RUN_TEST(test_saved_mixed_units_in_one_list);
+    RUN_TEST(test_saved_scpi);
+    RUN_TEST(test_saved_temperature_and_frequency_save_too);
+    RUN_TEST(test_saved_screen_keys);
+    RUN_TEST(test_saved_overload_and_full);
+    RUN_TEST(test_saved_without_storage);
+    RUN_TEST(test_f5_off_does_nothing);
+    RUN_TEST(test_settings_f5_round_trip_and_old_record);
+    RUN_TEST(test_menu_and_setreg_f5_key);
+    RUN_TEST(test_digits_option);
+    RUN_TEST(test_menu_hides_wifi_without_link);
+    RUN_TEST(test_menu_shows_wifi_after_link);
+    RUN_TEST(test_setreg_wifi_still_by_name);
+    RUN_TEST(test_wifi_qr_bitmap_received);
+    RUN_TEST(test_wifi_page_shows_setup_credentials);
+    RUN_TEST(test_wifi_page_setup_key_increments_request);
+    RUN_TEST(test_link_off_by_default_no_records);
+    RUN_TEST(test_link_on_streams_R_with_increasing_seq);
+    RUN_TEST(test_link_D_record_matches_view);
+    RUN_TEST(test_link_S_record_on_function_change_and_on_menu_change);
+    RUN_TEST(test_state_query_matches_S);
+    RUN_TEST(test_key_injection_hold);
+    RUN_TEST(test_link_wifi_stored);
+    RUN_TEST(test_link_forces_115200_and_restores);
+    RUN_TEST(test_link_suppresses_terminal_echo);
+    RUN_TEST(test_link_state_repeats_as_keepalive);
+    RUN_TEST(test_link_mark_closes_every_query);
     RUN_TEST(test_scpi_measure_formats);
     RUN_TEST(test_scpi_functions_and_func_query);
     RUN_TEST(test_scpi_rate_rel_stats_remote);

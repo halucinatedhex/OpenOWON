@@ -7,6 +7,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Not time-critical: size over speed (the meter build is -O2, and the image
+ * must fit 18 bootloader packs; linker/app.ld). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("Os")
+#endif
+
 void scpi_init(scpi_t *s, const scpi_cmd_t *cmds, int ncmds, void *ctx,
                void (*write)(void *ctx, const char *s, size_t n))
 {
@@ -60,6 +66,7 @@ const char *scpi_error_text(int code)
     case SCPI_E_HEADER:        return "Undefined header";
     case SCPI_E_SETTINGS:      return "Settings conflict";
     case SCPI_E_PARAM:         return "Illegal parameter value";
+    case SCPI_E_RANGE:         return "Data out of range";
     case SCPI_E_QUERY:         return "Query UNTERMINATED";
     case -350:                 return "Queue overflow";
     default:                   return "Error";
@@ -161,16 +168,31 @@ static void run_one(scpi_t *s, char *cmd)
     }
 
     params = trim(params);
-    if (*params) {
-        for (char *a = strtok(params, ","); a && c.argc < SCPI_MAX_ARGS; a = strtok(NULL, ",")) {
-            a = trim(a);
-            size_t al = strlen(a);
-            if (al >= 2 && (a[0] == '"' || a[0] == '\'') && a[al - 1] == a[0]) {
-                a[al - 1] = 0;
-                a++;
+    /* Split on commas outside quotes; a quoted argument loses its quotes,
+     * and a doubled quote inside it stands for one (SCPI strings). */
+    char *p = params;
+    while (*p && c.argc < SCPI_MAX_ARGS) {
+        while (isspace((unsigned char)*p)) p++;
+        char *a = p, q = 0;
+        if (*p == '"' || *p == '\'') {
+            q = *p++;
+            a = p;
+            char *w = p;
+            for (;;) {
+                if (!*p) break;
+                if (*p == q && p[1] == q) { *w++ = q; p += 2; continue; }
+                if (*p == q) { p++; break; }
+                *w++ = *p++;
             }
-            c.argv[c.argc++] = a;
+            *w = 0;                     /* p is past the closing quote, w <= p */
+            while (*p && *p != ',') p++;
+            if (*p == ',') p++;
+        } else {
+            while (*p && *p != ',') p++;
+            if (*p == ',') *p++ = 0;
+            a = trim(a);
         }
+        c.argv[c.argc++] = a;
     }
 
     for (int i = 0; i < s->ncmds; i++) {

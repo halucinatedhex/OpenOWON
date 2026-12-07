@@ -4,7 +4,7 @@
 
 send *IDN?
 run 5
-expect reply OWON,XDM1241,SIM0001,OpenOWON-0.1.2
+expect reply OWON,XDM1241,SIM0001,OpenOWON-0.2.0
 
 set dcv 3.3
 run 1000
@@ -38,3 +38,17 @@ send BAD:CMD
 send SYST:ERR?
 run 5
 expect reply -113,"Undefined header"
+
+# B42: the front end's commands
+send SYST:LOC
+run 20
+send SYST:SETT? backlight
+run 5
+expect reply 100,100%
+send SYST:SETT backlight,40
+send SYST:SETT? backlight
+run 5
+expect reply 40,40%
+send SYST:LINK?
+run 5
+expect reply 0

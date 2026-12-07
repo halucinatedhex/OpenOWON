@@ -1,0 +1,9 @@
+{
+  "name": "qrcodegen",
+  "version": "1.8.0",
+  "description": "Nayuki's QR Code generator library (C), MIT licence: see LICENSE",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "srcFilter": ["+<qrcodegen.c>"] }
+}
