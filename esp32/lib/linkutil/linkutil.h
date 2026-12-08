@@ -42,4 +42,16 @@ long   lu_state_int(const char *st, const char *key, long dflt);
 #define LU_RECLAIM_MS 3000u
 bool   lu_reclaim_due(uint32_t now, uint32_t last_record, uint32_t last_claim);
 
+/* Wi-Fi transmit power, in 0.25 dBm (esp_wifi_set_max_tx_power): kept to
+ * LU_TXQ_MIN..LU_TXQ_MAX. A trial joins the saved network n times at one
+ * level (1..LU_TRIAL_MAX), then hands back -1: the glue restores the saved
+ * level and rejoins, so a level where nothing joins can't strand the Link. */
+#define LU_TXQ_MIN     8         /* 2 dBm */
+#define LU_TXQ_MAX    80         /* 20 dBm */
+#define LU_TRIAL_MAX  20
+typedef struct { int qdbm, n, i; bool active; } lu_trial_t;
+int    lu_txq_clamp(int qdbm);
+void   lu_trial_start(lu_trial_t *t, int qdbm, int n);
+int    lu_trial_next(lu_trial_t *t);
+
 #endif

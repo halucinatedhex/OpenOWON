@@ -33,6 +33,7 @@ calibration is used as is and never modified.
 - **A nicer meter to use:** five colour themes, steady digits that don't
   shift as the reading changes, an adjustable beeper with its own key-click
   volume, an F5 shortcut key, and a backlight that dims without whining.
+  It switches itself off after an idle time or on an empty battery.
   Every setting is remembered.
 - **Standard SCPI remote control** over USB, compatible with stock's reply
   formats.

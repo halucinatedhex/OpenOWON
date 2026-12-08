@@ -606,6 +606,25 @@ static void serial_board_init(void)
 #endif
 }
 
+/* B48: PA12, the power controller's off request (hal_pins.h). Left as the
+ * chip resets it (a floating input) until a power-off is asked for, as in
+ * 0.2.0: older boards (the v2 map, STM32 XDM1041s) may wire it to something
+ * else. Asking makes it an input pulled up (stock's request; on this GPIO an
+ * input's pull follows the output register); withdrawing makes it floating
+ * again. Never driven. */
+#if HAL_POWER_ENABLED
+static void power_off(bool off)
+{
+    rcu_periph_clock_enable(RCU_GPIOA);
+    if (off) {
+        GPIO_BOP(GPIOA) = GPIO_PIN_12;
+        gpio_init(GPIOA, GPIO_MODE_IPU, GPIO_OSPEED_2MHZ, GPIO_PIN_12);
+    } else {
+        gpio_init(GPIOA, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_2MHZ, GPIO_PIN_12);
+    }
+}
+#endif
+
 /* B47: the battery, PB0 on ADC0 IN8 through a 1:2 divider from VBAT.
  * Read against the internal reference (IN17, ~1.2 V) so the 2.87 V supply's
  * tolerance drops out; BAT_K folds the divider and this chip's reference
@@ -944,6 +963,9 @@ static const platform_t platform = {
     .cal = &cal,
     .cal_status = cal_status,
     .battery_mv = battery_mv,                  /* B47: PB0; -1 unless HAL_BATTERY_ENABLED */
+#if HAL_POWER_ENABLED
+    .power_off = power_off,                    /* B48: PA12 */
+#endif
     .model = model,
 #if HAL_STORE_ENABLED
     .store = &store_io,

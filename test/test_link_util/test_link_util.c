@@ -155,6 +155,37 @@ void test_reclaim_when_records_stop(void)
     TEST_ASSERT_FALSE(lu_reclaim_due(5, 0xFFFFFF00u, 0));      /* across the wrap: 261 ms */
 }
 
+/* Transmit power: 0.25 dBm steps, 2..20 dBm; a trial yields its level n
+ * times, then -1 (the glue goes back to the saved level). */
+static void test_tx_power_clamp(void)
+{
+    TEST_ASSERT_EQUAL_INT(8, lu_txq_clamp(0));
+    TEST_ASSERT_EQUAL_INT(8, lu_txq_clamp(-5));
+    TEST_ASSERT_EQUAL_INT(20, lu_txq_clamp(20));
+    TEST_ASSERT_EQUAL_INT(80, lu_txq_clamp(200));
+}
+
+static void test_tx_power_trial(void)
+{
+    lu_trial_t t = { 0 };
+    TEST_ASSERT_FALSE(t.active);
+    lu_trial_start(&t, 52, 3);
+    TEST_ASSERT_TRUE(t.active);
+    TEST_ASSERT_EQUAL_INT(52, lu_trial_next(&t));
+    TEST_ASSERT_EQUAL_INT(52, lu_trial_next(&t));
+    TEST_ASSERT_EQUAL_INT(52, lu_trial_next(&t));
+    TEST_ASSERT_EQUAL_INT(-1, lu_trial_next(&t));
+    TEST_ASSERT_FALSE(t.active);
+    TEST_ASSERT_EQUAL_INT(-1, lu_trial_next(&t));            /* stays done */
+    lu_trial_start(&t, 200, 0);                              /* clamped level, at least one join */
+    TEST_ASSERT_EQUAL_INT(80, lu_trial_next(&t));
+    TEST_ASSERT_EQUAL_INT(-1, lu_trial_next(&t));
+    lu_trial_start(&t, 20, 99);                              /* at most LU_TRIAL_MAX joins */
+    int n = 0;
+    while (lu_trial_next(&t) >= 0) n++;
+    TEST_ASSERT_EQUAL_INT(LU_TRIAL_MAX, n);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -169,5 +200,7 @@ int main(void)
     RUN_TEST(test_json_fields);
     RUN_TEST(test_state_fields);
     RUN_TEST(test_reclaim_when_records_stop);
+    RUN_TEST(test_tx_power_clamp);
+    RUN_TEST(test_tx_power_trial);
     return UNITY_END();
 }

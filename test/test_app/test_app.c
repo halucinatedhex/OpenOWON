@@ -20,6 +20,7 @@
 #include "sim_flash.h"
 #include "setreg.h"
 #include "wifipage.h"
+#include "power.h"
 
 static app_t app;
 static sim_world_t *w;
@@ -3164,6 +3165,214 @@ static void test_record_without_storage(void)
     TEST_ASSERT_EQUAL_STRING("0", ask("LOG:CAP?", 5));
 }
 
+/* ---- power-off (B48): PA12, as stock V4.x ------------------------------------ */
+
+static void auto_off_5_min(void)
+{
+    menu_goto(MI_AUTO_OFF);
+    app_key(&app, KEY_RIGHT);                                     /* NEVER -> 5 min */
+    app_key(&app, KEY_UTILITY);
+}
+
+static void test_power_settings_default_and_show(void)
+{
+    char b[24];
+    menu_value(&app, MI_AUTO_OFF, b, sizeof b);   TEST_ASSERT_EQUAL_STRING("NEVER", b);
+    menu_value(&app, MI_LOWBATT_OFF, b, sizeof b); TEST_ASSERT_EQUAL_STRING("ON", b);
+    menu_value(&app, MI_POWER_OFF, b, sizeof b);  TEST_ASSERT_EQUAL_STRING(">", b);
+    auto_off_5_min();
+    menu_value(&app, MI_AUTO_OFF, b, sizeof b);   TEST_ASSERT_EQUAL_STRING("5 min", b);
+    app.auto_off_idx = PWR_NAUTO - 1;
+    menu_value(&app, MI_AUTO_OFF, b, sizeof b);   TEST_ASSERT_EQUAL_STRING("60 min", b);
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_AUTO_OFF));
+}
+
+static void test_auto_off_warns_then_switches_off_and_saves_first(void)
+{
+    auto_off_5_min();
+    sim_board_run(&app, 269000);
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+    sim_board_run(&app, 2000);
+    TEST_ASSERT_EQUAL_STRING("POWER OFF IN 29 s - ANY KEY KEEPS IT ON", app.view.notice);
+    TEST_ASSERT_TRUE(sim_board_powered());
+    sim_board_run(&app, 30000);
+    TEST_ASSERT_FALSE(sim_board_powered());                       /* PA12 pulled up: off */
+    TEST_ASSERT_TRUE(sim_board_power_req());
+    reboot();                                                     /* the setting was saved before */
+    TEST_ASSERT_EQUAL_UINT8(1, app.auto_off_idx);
+    TEST_ASSERT_FALSE(sim_board_power_req());                     /* power-on: pull-down again */
+}
+
+static void test_a_key_in_the_warning_only_keeps_it_on(void)
+{
+    auto_off_5_min();
+    sim_board_run(&app, 280000);
+    TEST_ASSERT_NOT_EQUAL(0, app.view.notice[0]);
+    sim_board_press(KEY_I);
+    sim_board_run(&app, 300);
+    TEST_ASSERT_EQUAL_INT(MEAS_DCV, app.fn);                      /* swallowed */
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_TRUE(sim_board_powered());
+}
+
+static void test_a_command_keeps_it_on_and_a_recording_holds_it_off(void)
+{
+    auto_off_5_min();
+    for (int i = 0; i < 8; i++) ask("*IDN?", 60000);              /* a program polling it */
+    TEST_ASSERT_TRUE(sim_board_powered());
+    ask("LOG:STAR", 5);
+    sim_board_run(&app, 600000);
+    TEST_ASSERT_TRUE(sim_board_powered());
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+}
+
+static void test_dimmed_panel_wakes_for_the_warning(void)
+{
+    menu_goto(MI_DIM);
+    app_key(&app, KEY_RIGHT);                                     /* dim after 1 min */
+    auto_off_5_min();
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_EQUAL_UINT8(APP_DIM_PCT, sim_board_backlight());
+    sim_board_run(&app, 75000);
+    TEST_ASSERT_EQUAL_UINT8(100, sim_board_backlight());
+}
+
+static void test_an_empty_cell_switches_off_a_flat_meter(void)
+{
+    sim_board_set_battery_mv(3100);
+    sim_board_run(&app, 61000);
+    TEST_ASSERT_EQUAL_STRING("BATTERY EMPTY - OFF IN 30 s", app.view.notice);
+    sim_board_run(&app, 30000);
+    TEST_ASSERT_FALSE(sim_board_powered());
+}
+
+static void test_no_cell_never_switches_off_for_the_battery(void)
+{
+    sim_board_set_battery_mv(150);                                /* PB0 with no cell behind it */
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_TRUE(sim_board_powered());
+    sim_board_set_battery_mv(3100);
+    sim_board_set_model("XDM1041");                               /* a mains meter */
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_TRUE(sim_board_powered());
+}
+
+/* An XDM1041 (or a board whose model can't be read) has no cell to protect:
+ * its PB0 can read anything, so only a meter known to be an XDM1241 cuts. */
+static void test_unknown_model_never_switches_off_for_the_battery(void)
+{
+    sim_board_set_model("");
+    sim_board_set_battery_mv(3100);
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_TRUE(sim_board_powered());
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+}
+
+static void test_low_batt_row_only_on_an_xdm1241(void)
+{
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_LOWBATT_OFF));
+    sim_board_set_model("XDM1041");
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_LOWBATT_OFF));
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_AUTO_OFF));       /* opt-in, harmless */
+    TEST_ASSERT_TRUE(menu_item_visible(&app, MI_POWER_OFF));
+    sim_board_set_model("");
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_LOWBATT_OFF));
+}
+
+/* PA12 untouched unless a power-off is asked for: as 0.2.0, on any board. */
+static void test_pa12_left_alone_until_asked(void)
+{
+    sim_board_set_model("XDM1041");
+    app_init(&app, sim_board_platform());
+    sim_board_run(&app, 100000);
+    TEST_ASSERT_EQUAL_UINT(0, sim_board_power_calls());
+}
+
+static void test_power_off_from_the_menu_takes_two_presses(void)
+{
+    menu_goto(MI_POWER_OFF);
+    app_key(&app, KEY_RIGHT);
+    char b[24];
+    menu_value(&app, MI_POWER_OFF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("Press > again", b);
+    sim_board_run(&app, 100);
+    TEST_ASSERT_TRUE(sim_board_powered());
+    app_key(&app, KEY_RIGHT);
+    sim_board_run(&app, 100);
+    TEST_ASSERT_FALSE(sim_board_powered());
+}
+
+static void test_power_off_and_auto_off_over_scpi(void)
+{
+    ask("SYST:SETT auto_off,4", 5);
+    TEST_ASSERT_EQUAL_UINT8(4, app.auto_off_idx);
+    TEST_ASSERT_EQUAL_STRING("4,30 min", ask("SYST:SETT? auto_off", 5));
+    ask("SYST:SETT low_batt_off,0", 5);
+    TEST_ASSERT_FALSE(app.low_batt_off);
+    ask("SYST:SETT power_off,1", 100);
+    TEST_ASSERT_FALSE(sim_board_powered());
+}
+
+static void test_a_board_where_pa12_does_nothing_carries_on(void)
+{
+    sim_board_set_power_cut(false);
+    ask("SYST:SETT power_off,1", 100);
+    TEST_ASSERT_TRUE(sim_board_power_req());
+    TEST_ASSERT_EQUAL_STRING("POWERING OFF", app.view.notice);
+    sim_board_run(&app, 3200);
+    TEST_ASSERT_FALSE(sim_board_power_req());                     /* let go */
+    TEST_ASSERT_EQUAL_STRING("POWER-OFF DID NOT TAKE", app.view.notice);
+    char b[24];
+    menu_value(&app, MI_POWER_OFF, b, sizeof b);
+    TEST_ASSERT_EQUAL_STRING("FAILED >", b);
+    app_key(&app, KEY_I);                                         /* still a working meter */
+    TEST_ASSERT_EQUAL_INT(MEAS_DCI, app.fn);
+    sim_board_run(&app, 6000);
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+    sim_board_set_battery_mv(3000);                               /* no automatic retries */
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_FALSE(sim_board_power_req());
+}
+
+static void test_no_power_control_hides_the_rows(void)
+{
+    static platform_t bare;
+    bare = *sim_board_platform();
+    bare.power_off = NULL;
+    app_init(&app, &bare);
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_AUTO_OFF));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_LOWBATT_OFF));
+    TEST_ASSERT_FALSE(menu_item_visible(&app, MI_POWER_OFF));
+    sim_board_set_battery_mv(3000);
+    sim_board_run(&app, 200000);
+    TEST_ASSERT_EQUAL_STRING("", app.view.notice);
+}
+
+static void test_power_settings_persist_and_older_records_keep_defaults(void)
+{
+    app.auto_off_idx = 3;
+    app.low_batt_off = false;
+    uint8_t rec[SETTINGS_MAX_LEN];
+    size_t n = settings_pack(&app, rec, sizeof rec);
+    TEST_ASSERT_TRUE(n >= 52);
+    TEST_ASSERT_EQUAL_UINT8(3, rec[50]);
+    TEST_ASSERT_EQUAL_UINT8(0, rec[51]);
+    app_t fresh;
+    app_init(&fresh, sim_board_platform());
+    settings_apply(&fresh, rec, 50, SETTINGS_VERSION);            /* a 0.2.1 record */
+    TEST_ASSERT_EQUAL_UINT8(0, fresh.auto_off_idx);
+    TEST_ASSERT_TRUE(fresh.low_batt_off);
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(3, fresh.auto_off_idx);
+    TEST_ASSERT_FALSE(fresh.low_batt_off);
+    rec[50] = PWR_NAUTO;                                          /* out of range: ignored */
+    rec[51] = 7;
+    settings_apply(&fresh, rec, n, SETTINGS_VERSION);
+    TEST_ASSERT_EQUAL_UINT8(3, fresh.auto_off_idx);
+    TEST_ASSERT_FALSE(fresh.low_batt_off);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -3298,5 +3507,20 @@ int main(void)
     RUN_TEST(test_scpi_log_settings_and_errors);
     RUN_TEST(test_record_without_storage);
     RUN_TEST(test_int_record_matches_stock_format);
+    RUN_TEST(test_power_settings_default_and_show);
+    RUN_TEST(test_auto_off_warns_then_switches_off_and_saves_first);
+    RUN_TEST(test_a_key_in_the_warning_only_keeps_it_on);
+    RUN_TEST(test_a_command_keeps_it_on_and_a_recording_holds_it_off);
+    RUN_TEST(test_dimmed_panel_wakes_for_the_warning);
+    RUN_TEST(test_an_empty_cell_switches_off_a_flat_meter);
+    RUN_TEST(test_no_cell_never_switches_off_for_the_battery);
+    RUN_TEST(test_unknown_model_never_switches_off_for_the_battery);
+    RUN_TEST(test_low_batt_row_only_on_an_xdm1241);
+    RUN_TEST(test_pa12_left_alone_until_asked);
+    RUN_TEST(test_power_off_from_the_menu_takes_two_presses);
+    RUN_TEST(test_power_off_and_auto_off_over_scpi);
+    RUN_TEST(test_a_board_where_pa12_does_nothing_carries_on);
+    RUN_TEST(test_no_power_control_hides_the_rows);
+    RUN_TEST(test_power_settings_persist_and_older_records_keep_defaults);
     return UNITY_END();
 }

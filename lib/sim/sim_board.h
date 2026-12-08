@@ -50,6 +50,13 @@ uint8_t  sim_board_tone_level(void);
 uint8_t  sim_board_backlight(void);
 uint32_t sim_board_baud(void);              /* last rate the app set, 0 if none */
 void     sim_board_set_battery_mv(int mv);  /* -1: no battery sense (stock board) */
+/* B48: the meter is still on (false once it asked to switch off on a board
+ * that cuts); PA12 is pulled up now; whether the request cuts the power
+ * (default true; false: a board where PA12 isn't the power line). */
+bool     sim_board_powered(void);
+bool     sim_board_power_req(void);
+unsigned sim_board_power_calls(void);   /* platform power_off calls since init */
+void     sim_board_set_power_cut(bool cuts);
 void     sim_board_set_model(const char *m); /* factory-record model; NULL/"" unknown */
 
 /* Serial port: send a line to the meter (a newline is appended), and take the

@@ -15,10 +15,12 @@
 static const sr_def_t defs[] = {
     { "backlight",       MI_BACKLIGHT,    SR_INT,    10, 100, 10 },
     { "dim",             MI_DIM,          SR_ENUM,   0, MENU_NDIM - 1, 1 },
+    { "auto_off",        MI_AUTO_OFF,     SR_ENUM,   0, PWR_NAUTO - 1, 1 },
     { "theme",           MI_THEME,        SR_ENUM,   0, APP_NTHEMES - 1, 1 },
     { "bargraph",        MI_BARGRAPH,     SR_BOOL,   0, 1, 1 },
     { "fixed_digits",    MI_DIGITS,       SR_BOOL,   0, 1, 1 },
     { "batt_gauge",      MI_BATT_GAUGE,   SR_ENUM,   0, APP_NGAUGE - 1, 1 },
+    { "low_batt_off",    MI_LOWBATT_OFF,  SR_BOOL,   0, 1, 1 },
     { "speed",           MI_SPEED,        SR_ENUM,   0, 2, 1 },
     { "f5_key",          MI_F5_KEY,       SR_ENUM,   0, F5_N - 1, 1 },
     { "cont_threshold",  MI_THRESHOLD,    SR_INT,    1, 1000, 1 },
@@ -41,6 +43,7 @@ static const sr_def_t defs[] = {
     { "wifi_setup",      MI_WIFI_SETUP,   SR_ACTION, 0, 1, 1 },
     { "baud",            MI_BAUD,         SR_ENUM,   0, MENU_NBAUD - 1, 1 },
     { "terminal",        MI_TERMINAL,     SR_BOOL,   0, 1, 1 },
+    { "power_off",       MI_POWER_OFF,    SR_ACTION, 0, 1, 1 },
     { "defaults",        MI_DEFAULTS,     SR_ACTION, 0, 1, 1 },
     { "version",         MI_VERSION,      SR_TEXT,   0, 0, 0 },
     { "model",           MI_MODEL,        SR_TEXT,   0, 0, 0 },
@@ -65,6 +68,8 @@ int setreg_get(const app_t *a, const sr_def_t *d)
     switch (d->item) {
     case MI_BACKLIGHT:    return a->backlight_pct;
     case MI_DIM:          return a->dim_idx;
+    case MI_AUTO_OFF:     return a->auto_off_idx;
+    case MI_LOWBATT_OFF:  return a->low_batt_off;
     case MI_THEME:        return a->theme_idx;
     case MI_BARGRAPH:     return a->bargraph;
     case MI_DIGITS:       return a->fixed_digits;
@@ -104,7 +109,10 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     if (!d) return SCPI_E_PARAM;
     if (d->type == SR_TEXT) return SCPI_E_SETTINGS;
     if (d->type == SR_ACTION) {
-        if (d->item == MI_DEFAULTS) app_factory_defaults(a);
+        if (d->item == MI_POWER_OFF) {                    /* B48 */
+            if (!a->p->power_off) return SCPI_E_SETTINGS;
+            pwr_request(&a->pwr);
+        } else if (d->item == MI_DEFAULTS) app_factory_defaults(a);
         else if (d->item == MI_WIFI_SETUP) a->wifi_setup_req++;   /* the ESP32 sees setup= change */
         a->dirty = true;
         return 0;
@@ -114,6 +122,8 @@ int setreg_set(app_t *a, const sr_def_t *d, int v)
     switch (d->item) {
     case MI_BACKLIGHT:    a->backlight_pct = (uint8_t)v; break;
     case MI_DIM:          a->dim_idx = (uint8_t)v; break;
+    case MI_AUTO_OFF:     a->auto_off_idx = (uint8_t)v; break;
+    case MI_LOWBATT_OFF:  a->low_batt_off = v; break;
     case MI_THEME:        a->theme_idx = v; break;
     case MI_BARGRAPH:     a->bargraph = v; break;
     case MI_DIGITS:       a->fixed_digits = v; break;
@@ -157,6 +167,10 @@ static void enum_text(const sr_def_t *d, int i, char *o, size_t cap)
     case MI_DIM:
         if (!menu_dim_s[i]) snprintf(o, cap, "NEVER");
         else snprintf(o, cap, "%u min", menu_dim_s[i] / 60u);
+        break;
+    case MI_AUTO_OFF:
+        if (!pwr_auto_min[i]) snprintf(o, cap, "NEVER");
+        else snprintf(o, cap, "%u min", pwr_auto_min[i]);
         break;
     case MI_THEME:        snprintf(o, cap, "%s", app_themes[i]->name); break;
     case MI_BATT_GAUGE:   snprintf(o, cap, "%s", gauge[i]); break;

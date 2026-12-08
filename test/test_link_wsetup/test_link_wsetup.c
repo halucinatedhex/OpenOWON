@@ -44,18 +44,16 @@ static void test_setup_network_name_and_password(void)
     TEST_ASSERT_EQUAL_STRING("OpenOWON-Setup-bench-meter", s);
     ws_ap_ssid(s, "abcdefghijklmnopqrstuvwx");                          /* cut to 32 */
     TEST_ASSERT_EQUAL_size_t(32, strlen(s));
-    char p[WS_AP_PASS_LEN + 1];
-    const uint8_t rnd[WS_AP_PASS_LEN] = { 0, 1, 2, 3, 250, 251, 252, 253, 254, 255 };
-    ws_ap_pass(p, rnd);
-    TEST_ASSERT_EQUAL_size_t(WS_AP_PASS_LEN, strlen(p));
-    for (const char *c = p; *c; c++) {
-        TEST_ASSERT_NOT_NULL(strchr("abcdefghjkmnpqrstuvwxyz23456789", *c));   /* no 0/o, 1/l/i */
-    }
+    TEST_ASSERT_EQUAL_STRING("openowon", WS_AP_PASS);                 /* owner, 2026-12-08: simple, fixed */
+    TEST_ASSERT_EQUAL_size_t(WS_AP_PASS_LEN, strlen(WS_AP_PASS));
+    TEST_ASSERT_TRUE(strlen(WS_AP_PASS) >= 8);                           /* WPA2's minimum */
 }
 
 static void test_wifi_qr_escapes(void)
 {
     char o[160];
+    ws_qr_text(o, sizeof o, "OpenOWON-Setup-m", WS_AP_PASS);
+    TEST_ASSERT_EQUAL_STRING("WIFI:T:WPA;S:OpenOWON-Setup-m;P:openowon;;", o);
     ws_qr_text(o, sizeof o, "ab;c", "p\"w\\");
     TEST_ASSERT_EQUAL_STRING("WIFI:T:WPA;S:ab\\;c;P:p\\\"w\\\\;;", o);
     ws_qr_text(o, sizeof o, "a:b,c", "");

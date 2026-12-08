@@ -63,6 +63,21 @@
 #define HAL_BATTERY_ENABLED 0
 #endif
 
+/* B48: PA12, the power-off request. Stock V4.7.0 and V4.9.1 set it up as
+ * an input pulled down at power-on and switch the pull to up when their
+ * auto power-off timer runs out; nothing else in either image touches it
+ * (docs/firmware-versions.md). The ATtiny202 presumably cuts PWR_EN when it
+ * sees the line go high. We ask the same way (an input pulled up, never
+ * driven), but leave PA12 alone until then, as 0.2.0 did: on other boards
+ * it may be wired to something else. CONFIRMED on our meter 2026-12-08: Utility -> POWER OFF
+ * switched it off. The app still lets go if the meter is still running 3 s
+ * after asking (lib/app/power.h), for a board where it isn't the line. */
+#if defined(HAL_POWER_TEST)
+#define HAL_POWER_ENABLED 1
+#else
+#define HAL_POWER_ENABLED 0
+#endif
+
 #if defined(HAL_BACKLIGHT_TEST)
 /* PA11: OWON's bootloader on our v3 board drives it low, draws the frame,
  * then sets it high as the backlight comes on (docs/bootloader.md), and

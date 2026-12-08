@@ -252,7 +252,12 @@ RECORD opens the record screen.
 **The clock.** The meter has a real-time clock with a backup cell, so it
 keeps time with the power off. Set it over the serial port:
 `SYST:DATE 2026,11,15` and `SYST:TIME 14,05,00` (24-hour); Utility → CLOCK
-shows it. No time zones: it keeps whatever time you set.
+shows it. No time zones: it keeps whatever time you set. The Link's page
+(and the installer app's Live view) sets it for you when it opens: if the
+clock isn't set or is up to 5 minutes out, it's set from the computer or
+phone showing the page; further out (another time zone, daylight saving),
+the page asks first. ⚙ → Clock → **Sync from this computer** sets it any
+time.
 
 **Downloading:** `LOG:DATA?` over the serial port returns the readings
 (see Remote control below).
@@ -319,9 +324,11 @@ line between: display, measuring, sound, system.
 | --- | --- |
 | Backlight | 10–100% |
 | Dim after | never, 1, 5, 15 or 30 min of no key presses; the first key press only wakes the screen |
+| Auto off | never, 5, 10, 15, 30 or 60 min (default never): the meter switches itself off after this long with no key presses and no remote commands, and never while a recording runs. 30 s before, a notice goes over the screen with a beep (a dimmed screen lights up for it); any key keeps the meter on and does nothing else. Uses the same switch-off as Power off below |
 | Theme | stock, dark, amber, paper, synthwave (neon on violet, a sunset glow above the footer) |
 | Bar graph | on / off (default off): see Bar graph above |
 | Digits | FIXED / STOCK (default FIXED): FIXED gives every digit of the big reading the same width, so the decimal point doesn't shift as digits change; STOCK draws them as stock does, each its own width |
+| Low batt off | on / off (default on): switches the meter off once the cell has read below 3.20 V for a minute (the gauge's 0% is 3.30 V), after a 30 s notice. A key gives it 5 more minutes; remote commands don't, so a program polling the meter can't run the cell flat. Only on a meter whose factory record names it an XDM1241 (the MODEL row); the row is hidden on an XDM1041 or when the model can't be read, so a mains meter never switches off for its battery reading. Not while charging lifts the voltage |
 | Battery gauge | AUTO / ON / OFF (default AUTO): the gauge at the top right. AUTO hides it on a meter with no cell: an XDM1041 (or any model but the XDM1241, read from the factory record), or a battery reading below 2.8 V, which no cell could give. ON and OFF override that |
 | Speed | low / mid / high: a reading every ~246 / 123 / 61 ms for DC volts, DC current, ohms and temperature (low is the quietest; even low is faster than stock's fastest). AC, continuity, diode, capacitance and frequency keep their own rates |
 | F5 key | SPEED / BEEPER / THEME / OFF (default SPEED): what F5 does where it has no job of its own (volts, ohms, continuity, diode, capacitance without dBm). SPEED steps low → mid → high, BEEPER turns the beeper on or off, THEME moves to the next theme. The softkey shows the setting and its value. Current, frequency, temperature and dBm keep their F5 |
@@ -342,8 +349,9 @@ line between: display, measuring, sound, system.
 | Click length | 10 – 80 ms: the key click (default 30 ms) |
 | Click volume | OFF, 10 – 100% (default 50%): the key click and auto-hold's beep, separate from Beep volume, so keys can be quiet while continuity stays loud. Continuity, diode and the 10 A warning always use Beep volume |
 | Wi-Fi | on / off (default on): the radio of the OpenOWON Link front end ([`link.md`](link.md)). This row and the next appear only when a Link is fitted. Off saves the battery; USB keeps working |
-| Wi-Fi setup | shows what the front end reports: its network, its address (`http://<name>.local`), the signal. **F1 SETUP** puts it in setup mode: the page then shows the setup network's name and password and two QR codes, one to join it from a phone, one to open the setup page. EXIT goes back |
+| Wi-Fi setup | shows what the front end reports: its network, its address (`http://<name>.local`), the signal. **F1 SETUP** puts it in setup mode: the page then shows the setup network's name and password (`openowon`, the same on every Link) and two QR codes, one to join it from a phone, one to open the setup page. EXIT goes back |
 | Baud | 9600 – 115200. With a Link front end fitted, this is the USB side's rate (the front end talks to the meter at 115200) |
+| Power off | press RIGHT twice: the meter switches itself off, as its power button does. Also `SYST:SETT power_off,1` and the Link page's "Switch off now". Settings are saved and a recording is closed first. It works the way stock V4.x switches off (it asks the power controller through PA12); checked on our meter 2026-12-08. If the meter is still on 3 s later, the notice says POWER-OFF DID NOT TAKE, the row shows FAILED, and nothing switches off by itself until the next power-on |
 | Load defaults | press RIGHT twice |
 | Version, model, clock, serial number | information only. The model is read from the meter's factory record (UNKNOWN if it can't be read) |
 | Battery | the cell's voltage and charge (%), also shown as the gauge at the top right of every screen, which turns red at 10% (Battery gauge above). NONE with the voltage on a meter with no cell. The % is from a typical 18650 curve, so take it as a guide; while charging it reads high |

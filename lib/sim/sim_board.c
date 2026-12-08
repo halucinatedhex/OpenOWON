@@ -82,6 +82,11 @@ static int       b_cal_status(void) { return 0; }
 static int       b_battery(void) { return battery; }
 static char      model[20] = "XDM1241";
 static void      b_baud(uint32_t b) { baud = b; }
+/* B48: PA12. A board that cuts (the default) is off from the request on:
+ * sim_board_run stops stepping the app, as the meter would stop. */
+static bool      pwr_req, pwr_cut = true, pwr_dead;
+static unsigned  pwr_calls;
+static void      b_power_off(bool off) { pwr_calls++; pwr_req = off; if (off && pwr_cut) pwr_dead = true; }
 
 static app_key_t b_key(void)
 {
@@ -151,6 +156,7 @@ static const platform_t board = {
     .cal = &cal,
     .cal_status = b_cal_status,
     .battery_mv = b_battery,
+    .power_off = b_power_off,
     .model = model,
     .store = &sim_flash_io,
     .log_flash = &sim_flash_io,
@@ -166,6 +172,8 @@ static const platform_t board = {
 
 void sim_board_reboot(void)
 {
+    pwr_req = pwr_dead = false;
+    pwr_calls = 0;
     if (clk_base) { clk_base = b_clock_now(); clk_set_at = 0; }   /* the RTC runs on its cell */
     rx_len = rx_pos = tx_len = 0;
     now_ms = 0;
@@ -186,7 +194,10 @@ void sim_board_reboot(void)
 
 void sim_board_init(const meas_cal_t *c)
 {
+    pwr_req = pwr_dead = false;
+    pwr_calls = 0;
     if (c) cal = *c; else meas_cal_defaults(&cal);
+    pwr_cut = true;
     sim_board_clock_reset();
     sim_flash_reset();
     timed_lcd.cmd_map = sim_lcd_io.cmd_map;
@@ -227,7 +238,7 @@ void sim_board_run(app_t *a, uint32_t ms)
     uint32_t end = now_ms + ms;          /* drawing may move the clock too */
     while ((int32_t)(end - now_ms) > 0) {
         tick();
-        app_step(a);
+        if (!pwr_dead) app_step(a);
     }
 }
 
@@ -240,6 +251,10 @@ uint8_t  sim_board_tone_level(void) { return tone_level; }
 uint8_t  sim_board_backlight(void) { return backlight; }
 
 void     sim_board_set_battery_mv(int mv) { battery = mv; }
+bool     sim_board_powered(void) { return !pwr_dead; }
+bool     sim_board_power_req(void) { return pwr_req; }
+unsigned sim_board_power_calls(void) { return pwr_calls; }
+void     sim_board_set_power_cut(bool cuts) { pwr_cut = cuts; }
 void     sim_board_set_model(const char *m)
 {
     size_t i = 0;

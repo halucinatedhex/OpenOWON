@@ -7,7 +7,7 @@
 #define LINK_BOARD_H
 
 #ifndef LINK_FW_VERSION                 /* a build can name itself: -DLINK_FW_VERSION=\"link-0.2.0-rc6\" */
-#define LINK_FW_VERSION     "link-0.2.0"
+#define LINK_FW_VERSION     "link-0.2.1"
 #endif
 
 /* The meter's main board (GD32 USART0, PA9/PA10), 3.3 V. Not GPIO21: the
@@ -37,7 +37,9 @@
  * nothing connects; 8.5 dBm, the setup network works but joining a network
  * fails every time; 7 dBm, joins on the second attempt; 5 dBm, joins at the
  * first. Out of the case, 8.5 dBm was enough. Plenty for a meter in the same
- * room as the router; revisit if it lives further away. */
+ * room as the router; revisit if it lives further away.
+ * This is the default: the level is a setting saved on the C3 (POST
+ * /api/txpower), and /api/txtrial tries another (scripts/link-txsweep.py). */
 #define LINK_WIFI_MAX_TX_QDBM  20
 
 #define BACKLOG_ITEMS       6000    /* at most: ~6 min at 16 readings/s, 96 KB */

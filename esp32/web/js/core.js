@@ -148,6 +148,83 @@ OO.parseSettings = function (raw) {
     return d;
   });
 };
+/* Readings newer than the newest held (seq after `held`): a reconnect's
+ * backlog repeats what the page has. A batch that ends below `held` is a
+ * new session (the meter restarted, numbering from 0): all of it is new. */
+OO.freshItems = function (items, held) {
+  if (held < 0 || !items.length || items[items.length - 1].seq < held) return items;
+  return items.filter(function (it) { return it.seq > held; });
+};
+/* The first index whose time is >= cut (times ascending); times.length if none. */
+OO.keepAfter = function (times, cut) {
+  var lo = 0, hi = times.length;
+  while (lo < hi) { var m = (lo + hi) >> 1; if (times[m] < cut) lo = m + 1; else hi = m; }
+  return lo;
+};
+/* ---- the meter's clock ----------------------------------------------------
+ * The meter keeps local wall-clock time (no zone, whole seconds) and answers
+ * SYST:DATE? "y,m,d" and SYST:TIME? "h,m,s", or 0,0,0 while unset. */
+/* A settings action that needs a yes first: the question, or null. */
+OO.actionConfirm = function (name) {
+  if (name === 'defaults') return 'Load the meter\'s default settings?';
+  if (name === 'power_off') return 'Switch the meter off?\n\nIt comes back on with its power button.';
+  return null;
+};
+OO.CLOCK_QUIET = 2;        /* s: closer than this, leave it */
+OO.CLOCK_ASK = 300;        /* s: further than this, ask: another zone, DST, a wrong date */
+function clockTriple(r) {
+  var m = /^\s*(-?\d+),(-?\d+),(-?\d+)\s*$/.exec(r == null ? '' : String(r));
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+OO.clockPlan = function (dateReply, timeReply, now) {
+  var d = clockTriple(dateReply), t = clockTriple(timeReply);
+  if (!d || !t) return { act: 'error', diff: 0 };
+  var dz = !d[0] && !d[1] && !d[2], tz = !t[0] && !t[1] && !t[2];
+  if (dz && tz) return { act: 'set', diff: 0 };          /* not set */
+  if (dz) return { act: 'error', diff: 0 };              /* a time without a date: don't guess */
+  var m = new Date(d[0], d[1] - 1, d[2], t[0], t[1], t[2]);
+  var diff = Math.round((m.getTime() - now.getTime()) / 1000), a = Math.abs(diff);
+  return { act: a <= OO.CLOCK_QUIET ? 'none' : a <= OO.CLOCK_ASK ? 'set' : 'ask', diff: diff };
+};
+/* Time first: each command keeps the other half of the meter's clock, so
+ * date first could let the meter's own midnight fall between the two. */
+OO.clockCmds = function (now) {
+  return ['SYST:TIME ' + now.getHours() + ',' + now.getMinutes() + ',' + now.getSeconds(),
+          'SYST:DATE ' + now.getFullYear() + ',' + (now.getMonth() + 1) + ',' + now.getDate()];
+};
+/* Not in the last 3 s of a day: the date and the time go as two commands. */
+OO.clockSafe = function (now) { return !(now.getHours() === 23 && now.getMinutes() === 59 && now.getSeconds() >= 57); };
+/* ms to the next whole second: the meter takes whole seconds, so a set sent
+ * then is out by the link's delay only, not up to a second more. */
+OO.clockDelay = function (now) { var ms = now.getMilliseconds(); return ms ? 1000 - ms : 0; };
+OO.clockDiffText = function (diff) {
+  var a = Math.abs(Math.round(diff)), t;
+  if (a < 60) t = a + ' s';
+  else if (a < 3600) t = Math.floor(a / 60) + ' min' + (a % 60 ? ' ' + (a % 60) + ' s' : '');
+  else if (a < 86400) t = Math.floor(a / 3600) + ' h ' + Math.floor(a % 3600 / 60) + ' min';
+  else { var dd = Math.floor(a / 86400); t = dd + (dd === 1 ? ' day ' : ' days ') + Math.floor(a % 86400 / 3600) + ' h'; }
+  return t + (diff < 0 ? ' behind' : ' ahead');
+};
+/* What the page does with a plan: send the clock, say so, or ask first. */
+OO.clockAction = function (p) {
+  var r = { sync: false, toast: '', ask: '' };
+  if (p.act === 'set') { r.sync = true; r.toast = p.diff ? 'Meter clock corrected by ' + OO.clockDiffText(p.diff).replace(/ (behind|ahead)$/, '') : 'Meter clock set from this device'; }
+  else if (p.act === 'ask') r.ask = 'The meter\'s clock is ' + OO.clockDiffText(p.diff) + ' this device.';
+  return r;
+};
+OO.esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+/* One settings row of the page's ⚙ panel. The clock row carries its own
+ * sync button, set or not (it used to be patched in only when empty). */
+OO.settingRow = function (d, label) {
+  var esc = OO.esc, c;
+  if (d.type === 'B') c = '<i class="tg' + (d.value ? ' on' : '') + '" data-n="' + d.name + '"></i>';
+  else if (d.type === 'E' && d.options.length <= 4) c = '<div class="seg" data-n="' + d.name + '">' + d.options.map(function (o, i) { return '<span data-v="' + i + '"' + (i === d.value ? ' class="on"' : '') + '>' + esc(o) + '</span>'; }).join('') + '</div>';
+  else if (d.type === 'E') c = '<select data-n="' + d.name + '">' + d.options.map(function (o, i) { return '<option value="' + i + '"' + (i === d.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+  else if (d.type === 'I') c = '<span class="val">' + esc(d.text) + '</span><input type="range" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + d.value + '" data-n="' + d.name + '">';
+  else if (d.type === 'A') c = '<button class="btn" data-a="' + d.name + '">' + (d.name === 'defaults' ? 'Reset…' : 'Go') + '</button>';
+  else c = '<span class="val" data-n="' + d.name + '">' + esc(d.text) + '</span>' + (d.name === 'clock' ? '<button class="btn" data-sync="1">Sync from this computer</button>' : '');
+  return '<div class="row">' + esc(label) + '<span class="grow"></span>' + c + '</div>';
+};
 OO.nodeNameOk = function (n) { return /^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$/.test(n); };
 
 /* fn (as FUNC? names it) -> quantity, unit, name */

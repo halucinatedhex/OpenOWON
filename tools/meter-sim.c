@@ -57,6 +57,8 @@ static const char *field(const app_t *a, const char *f)
     if (!strncmp(f, "key", 3) && f[3] >= '1' && f[3] <= '6' && !f[4]) return v->key_value[f[3] - '1'];
     if (!strcmp(f, "menu")) return a->menu_open ? v->menu_value[a->menu_sel] : "(closed)";
     if (!strcmp(f, "reading")) return v->reading;
+    if (!strcmp(f, "notice")) return v->notice;                 /* B48 */
+    if (!strcmp(f, "power")) return sim_board_powered() ? "on" : "off";
     if (!strcmp(f, "unit")) return v->unit;
     if (!strcmp(f, "range")) return v->range;
     if (!strcmp(f, "func")) return v->func;

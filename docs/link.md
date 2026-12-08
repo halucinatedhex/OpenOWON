@@ -4,7 +4,9 @@ An ESP32-C3 Super Mini inside the meter, in place of its USB board. It
 gives you:
 
 - a live page in any browser, phone or computer: the reading, every
-  setting, statistics, a histogram and a trend plot;
+  setting, statistics, a histogram and a trend plot (**Clear** starts
+  those afresh in your browser; reloading the page brings the history
+  back);
 - SCPI over the network on TCP port 5025;
 - installing OpenOWON, or putting stock back, from the page.
 
@@ -66,13 +68,17 @@ on when asked; with it the Link restarts the meter itself.
 
 ## Wi-Fi setup
 
-1. On the meter, **Utility → WI-FI SETUP** shows a setup network, its
-   password and two QR codes. Scan the left one with your phone to join
-   it, then the right one to open the setup page.
+1. On the meter, **Utility → WI-FI SETUP** shows a setup network
+   (password `openowon`) and two QR codes. Scan the left one with your
+   phone to join it, then the right one to open the setup page.
 2. Pick your network, type its password, choose a name for the meter
    (lower-case letters, digits, hyphens) and press **Connect**. The page
    shows the new address, or why it failed.
 3. Open `http://<name>.local/` on any device on that network.
+
+When the page opens it also sets the meter's clock from that device if
+the clock isn't set or has drifted (it asks first if it's more than 5
+minutes out).
 
 The Link remembers five networks and joins the strongest. If none
 connects, setup mode starts by itself. **F1 SETUP** on the meter's Wi-Fi
@@ -143,7 +149,10 @@ been run against it yet, so reports are welcome.
 - **No WI-FI rows in Utility:** the meter hasn't found the Link. Check the
   plug in CO2, and that the C3 was flashed.
 - **It won't join your network:** `http://<name>.local/api/wifilog`, or
-  the setup page, lists the last 16 Wi-Fi events with their reasons.
+  the setup page, lists the last 48 Wi-Fi events with their reasons. A
+  weak signal (rssi below about −75) with timeouts suggests trying more
+  transmit power (Hardware notes below); at the router, joins that fail
+  only at higher power point the other way.
 - **The page stops answering but USB still works:** switch the meter off
   and on.
 - **Strange serial errors after the case was open:** check the cable
@@ -214,8 +223,18 @@ printf '{"version": "1.0.0", "python_version": "%s"}' "$PV" > $V/pio-idf-venv.js
   3.3 V is fine on the GD32's RX (PA10 tolerates 5 V).
 - The meter switches CO2's 5 V off with the meter, so the C3 draws nothing
   from it while the meter is off.
-- Transmit power (`LINK_WIFI_MAX_TX_QDBM` in `esp32/src/board.h`) is 5 dBm.
-  At 8.5 dBm and above, joins time out from inside the case.
+- Transmit power is 5 dBm by default (`LINK_WIFI_MAX_TX_QDBM` in
+  `esp32/src/board.h`): on 2026-12-04, at 8.5 dBm and above, joins timed
+  out from inside the case. It's a setting saved on the C3:
+  `curl -X POST -d '{"qdbm":34}' http://<name>.local/api/txpower` (0.25 dBm
+  steps, 8-80) tries the level with two joins and saves it only if both
+  work; if the Link ever falls back to setup mode, the saved level goes
+  back to 5 dBm. `scripts/link-txsweep.py http://<name>.local` measures
+  levels: for each, the C3 joins its network 10 times at that level
+  (`/api/txtrial`), logs every attempt, then goes back to the saved level
+  by itself, so a bad level can't leave it unreachable.
+- `/api/wifilog` keeps the last 48 events, each with the power then in
+  use, and the reason for the last restart (`B`; 9 is a brown-out).
 - `scripts/link-wiring.py` draws the schematic:
   `python3 scripts/link-wiring.py /tmp/w.svg docs/link-wiring.svg`.
 

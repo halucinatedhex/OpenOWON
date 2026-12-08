@@ -70,6 +70,15 @@ void        wifi_start(void);
 void        wifi_page_active(void);
 /* The last Wi-Fi events as JSON (/api/wifilog); returns the length. */
 size_t      wifi_log_json(char *out, size_t cap);
+/* Transmit power, 0.25 dBm: {"qdbm":saved,"now":in use,"trial":bool,
+ * "trying":level to save or -1}. set tries the level (two joins) and saves
+ * it only if both work (returns the clamped level, -1 if it can't start);
+ * a trial joins the saved network n times at qdbm and goes back (false: not
+ * connected, setup mode, a join or a trial already running). Setup mode
+ * puts the saved level back to the default. */
+void        wifi_txpower_json(char *out, size_t cap);
+int         wifi_txpower_set(int qdbm);
+bool        wifi_txtrial(int qdbm, int n);
 /* Join a network from the setup page (async); result in wifi_json(). */
 bool        wifi_join(const char *ssid, const char *pass, const char *name);
 void        wifi_forget(const char *ssid);

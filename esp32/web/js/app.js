@@ -16,6 +16,7 @@ var view = { follow: true, span: 300, end: 0 }, sel = null, hover = null, ref = 
 var yLog = false, yFitSel = false, xElapsed = false, avgW = 5, bins = 50, hLog = false, gauss = true;
 var tr = { raw: true, avg: true, band: true, env: false, fit: true, ref: false, lim: false, sec: false };
 var captures = [], recStart = null, dirty = true, cmdId = 1, pending = {};
+var clockChecked = false;                           /* the meter's clock: compared once per page load */
 
 /* ================= ingest ================= */
 function push(t, v, s) {
@@ -31,6 +32,7 @@ function rateDt() {
 /* Readings carry the meter's sequence number; times come from it, anchored
  * at "now" for the newest reading of each batch. */
 function ingest(items, now) {
+  items = OO.freshItems(items, lastSeq);                            /* a reconnect's backlog repeats what we hold */
   if (!items.length) return;
   var last = items[items.length - 1].seq;
   if (haveLive && lastSeq >= 0 && last > lastSeq && now > lastBatchAt) {
@@ -71,7 +73,13 @@ function connect() {
   if (DEMO) { demoStart(); return; }
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.binaryType = 'arraybuffer';
-  ws.onopen = function () { retry = 500; haveLive = false; burst = []; conn(true); };
+  ws.onopen = function () {
+    retry = 500; haveLive = false; burst = []; conn(true);
+    /* Ask for hello, state, settings and the backlog: the C3's server
+     * (ESP-IDF 6.1) can't send at the handshake. The bridge sends them
+     * unasked and ignores this. */
+    send({ t: 'hello' });
+  };
   ws.onclose = function () { conn(false); setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
   ws.onmessage = function (e) {
     if (typeof e.data !== 'string') { onFrame(e.data); return; }
@@ -89,11 +97,15 @@ function onMessage(m) {
     if (m.meter) meter.kind = m.meter;
     if (m.idn) meter.idn = m.idn;          /* a claim's hello may not carry it: keep what we know */
     if (m.fw) $('fw-link').textContent = m.fw + (m.node ? ' · ' + m.node + '.local' : '');
-    banner(m.usb_busy ? 'An installer on USB is using the meter.' : '');
+    if (m.usb_busy) banner('An installer on USB is using the meter.', 'usb');
+    else if (bannerKind === 'usb') banner('');      /* not the clock's question: that waits for an answer */
     meterInfo();
     break;
   case 'state': onState(m.raw); break;
-  case 'settings': meter.settings = OO.parseSettings(m.raw); renderSettings(); meterInfo(); break;
+  case 'settings':
+    meter.settings = OO.parseSettings(m.raw); renderSettings(); meterInfo();
+    if (!clockChecked && meter.settings.some(function (d) { return d.name === 'clock'; })) { clockChecked = true; checkClock(); }
+    break;
   case 'disp': meter.disp = m.f; showReading(); break;
   case 'wifi': $('wifi-st').textContent = m.state + (m.ip ? ' · ' + m.ip : '') + (m.rssi ? ' · ' + m.rssi + ' dBm' : ''); break;
   case 'upd': showUpdate(m); break;
@@ -111,7 +123,8 @@ function onState(raw) {
   if (prev.rate !== st.rate || prev.fn !== st.fn) dt = rateDt();
   syncControls(); meterInfo(); dirty = true;
 }
-function banner(t) { $('banner').textContent = t; $('banner').classList.toggle('on', !!t); }
+var bannerKind = '';                              /* what the bar shows: '', 'usb', 'clock', 'msg' */
+function banner(t, kind) { $('banner').textContent = t; $('banner').classList.toggle('on', !!t); bannerKind = t ? kind || 'msg' : ''; }
 function meterInfo() {
   var m = meter.settings.filter(function (d) { return d.name === 'model' || d.name === 'version'; }).map(function (d) { return d.text; });
   var k = meter.kind === 'stock' ? 'Stock firmware: install OpenOWON from ⚙ Firmware' : meter.kind === 'ours' ? '' : meter.kind === 'probing' ? 'Looking for the meter…' : '';
@@ -185,6 +198,7 @@ function wireControls() {
 
 /* ================= settings drawer ================= */
 var GROUPS = [['Display', ['backlight', 'dim', 'theme', 'bargraph', 'fixed_digits', 'batt_gauge']],
+              ['Power', ['auto_off', 'low_batt_off', 'power_off']],
               ['Measurement', ['speed', 'f5_key', 'cont_threshold', 'diode_threshold', 'temp_unit', 'cj_offset', 'rtd_leads', 'dbm_ref']],
               ['Sound', ['beeper', 'beep_pitch', 'beep_volume', 'beep_style', 'beep_attack', 'beep_release', 'beep_glide', 'beep_pattern', 'click_len', 'click_volume']],
               ['System', ['wifi', 'wifi_setup', 'baud', 'terminal', 'defaults', 'version', 'model', 'clock', 'serial', 'cal', 'battery']]];
@@ -194,8 +208,9 @@ var LABEL = { backlight: 'Backlight', dim: 'Dim after', theme: 'Theme on the met
   beep_volume: 'Beep volume (%)', beep_style: 'Beep style', beep_attack: 'Attack (ms)', beep_release: 'Release (ms)', beep_glide: 'Glide (%)',
   beep_pattern: 'Pattern', click_len: 'Click length (ms)', click_volume: 'Click volume (%, 0 = off)', f5_key: 'F5 key (shortcut)', wifi: 'Wi-Fi', wifi_setup: 'Wi-Fi setup mode', baud: 'Baud (USB side)',
   terminal: 'Terminal mode', defaults: 'Load defaults', version: 'Firmware', model: 'Model', clock: 'Clock', serial: 'Serial number',
-  cal: 'Calibration', battery: 'Battery' };
-function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  cal: 'Calibration', battery: 'Battery', auto_off: 'Switch off after (no keys)', low_batt_off: 'Switch off on an empty battery',
+  power_off: 'Switch off now' };
+var esc = OO.esc;
 function renderSettings() {
   var by = {}; meter.settings.forEach(function (d) { by[d.name] = d; });
   var known = {}, html = '';
@@ -205,18 +220,31 @@ function renderSettings() {
   });
   var extra = meter.settings.filter(function (d) { return !known[d.name]; }).map(row).join('');   /* settings newer than this page */
   if (extra) html += '<div class="group"><h3>More</h3>' + extra + '</div>';
-  if (by.clock) html = html.replace('data-n="clock"></span>', 'data-n="clock"></span><button class="btn" data-sync="1">Sync from this computer</button>');
   $('settings').innerHTML = html || '<div class="msg">Waiting for the meter\'s settings…</div>';
 }
-function row(d) {
-  var l = LABEL[d.name] || d.name, c;
-  if (d.type === 'B') c = '<i class="tg' + (d.value ? ' on' : '') + '" data-n="' + d.name + '"></i>';
-  else if (d.type === 'E' && d.options.length <= 4) c = '<div class="seg" data-n="' + d.name + '">' + d.options.map(function (o, i) { return '<span data-v="' + i + '"' + (i === d.value ? ' class="on"' : '') + '>' + esc(o) + '</span>'; }).join('') + '</div>';
-  else if (d.type === 'E') c = '<select data-n="' + d.name + '">' + d.options.map(function (o, i) { return '<option value="' + i + '"' + (i === d.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
-  else if (d.type === 'I') c = '<span class="val">' + esc(d.text) + '</span><input type="range" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + d.value + '" data-n="' + d.name + '">';
-  else if (d.type === 'A') c = '<button class="btn" data-a="' + d.name + '">' + (d.name === 'defaults' ? 'Reset…' : 'Go') + '</button>';
-  else c = '<span class="val" data-n="' + d.name + '">' + esc(d.text) + '</span>';
-  return '<div class="row">' + esc(l) + '<span class="grow"></span>' + c + '</div>';
+function row(d) { return OO.settingRow(d, LABEL[d.name] || d.name); }
+/* The meter's clock against this device's, once per page load: set it when
+ * unset or a little out, ask when far out (another zone, daylight saving). */
+function checkClock() {
+  cmd('SYST:DATE?', function (dr) {
+    cmd('SYST:TIME?', function (tr) {
+      var a = OO.clockAction(OO.clockPlan(dr, tr, new Date()));
+      if (a.sync) syncClock(a.toast);
+      else if (a.ask) {
+        $('banner').innerHTML = esc(a.ask) + ' <button class="btn" data-clk="sync">Sync</button> <button class="btn" data-clk="leave">Leave it</button>';
+        $('banner').classList.add('on');
+        bannerKind = 'clock';
+      }
+    });
+  });
+}
+function syncClock(note) {                       /* not in the last seconds of a day: two commands */
+  if (!OO.clockSafe(new Date())) { setTimeout(function () { syncClock(note); }, 1000); return; }
+  setTimeout(function () {                       /* on the next whole second */
+    var c = OO.clockCmds(new Date(Date.now() + 20));
+    cmd(c[0]); cmd(c[1]);
+    if (note) toast(note);
+  }, OO.clockDelay(new Date()));
 }
 function wireSettings() {
   var s = $('settings');
@@ -224,8 +252,8 @@ function wireSettings() {
     var t = e.target;
     if (t.classList.contains('tg')) { setting(t.dataset.n, t.classList.contains('on') ? 0 : 1); return; }
     if (t.parentElement && t.parentElement.dataset.n && t.dataset.v != null) { setting(t.parentElement.dataset.n, +t.dataset.v); return; }
-    if (t.dataset.a) { if (t.dataset.a !== 'defaults' || confirm('Load the meter\'s default settings?')) setting(t.dataset.a, 1); return; }
-    if (t.dataset.sync) { var d = new Date(); cmd('SYST:DATE ' + d.getFullYear() + ',' + (d.getMonth() + 1) + ',' + d.getDate()); cmd('SYST:TIME ' + d.getHours() + ',' + d.getMinutes() + ',' + d.getSeconds()); toast('Clock set'); }
+    if (t.dataset.a) { var q = OO.actionConfirm(t.dataset.a); if (!q || confirm(q)) setting(t.dataset.a, 1); return; }
+    if (t.dataset.sync) syncClock('Clock set');
   });
   s.addEventListener('change', function (e) { var t = e.target; if (t.dataset.n) setting(t.dataset.n, +t.value); });
 }
@@ -396,6 +424,12 @@ function wireCaptures() {
     if (e.target.dataset.ref != null) { ref = c.pts.map(function (p) { return p[1]; }); tr.ref = true; document.querySelector('.trc[data-k=ref]').classList.add('on'); dirty = true; toast('Reference: ' + c.name); }
     else csvDownload(c.name, c.pts.map(function (p) { return [p[0], p[1]]; }), true);
   });
+  $('clear').onclick = function () {               /* this browser only: the C3's history stays */
+    D.times.length = 0; D.vals.length = 0; D.secs.length = 0;   /* held readings stay out: ingest keeps only newer ones */
+    sel = null; hover = null; view.follow = true;
+    if (recStart != null) { recStart = null; $('rec').classList.remove('on'); $('rec').textContent = '● Record'; }
+    dirty = true;
+  };
   $('rec').onclick = function () {
     if (recStart == null) { recStart = D.times.length ? D.times[D.times.length - 1] : Date.now(); this.classList.add('on'); this.textContent = '■ Stop'; return; }
     var a = idxAt(recStart), b = D.times.length, pts = [];
@@ -406,11 +440,7 @@ function wireCaptures() {
 }
 
 /* ================= view, statistics ================= */
-function idxAt(t) {   /* first index with time >= t */
-  var lo = 0, hi = D.times.length;
-  while (lo < hi) { var m = (lo + hi) >> 1; if (D.times[m] < t) lo = m + 1; else hi = m; }
-  return lo;
-}
+function idxAt(t) { return OO.keepAfter(D.times, t); }   /* first index with time >= t */
 function viewRange() {
   var n = D.times.length;
   if (!n) return [0, 0];
@@ -760,6 +790,12 @@ function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on')
 
 /* ================= theme, drawer ================= */
 function wireChrome() {
+  $('banner').addEventListener('click', function (e) {
+    var k = e.target.dataset && e.target.dataset.clk;
+    if (!k) return;
+    banner('');
+    if (k === 'sync') syncClock('Meter clock set from this device');
+  });
   var th = localStorage.getItem('oo-theme') || 'bench';
   document.body.dataset.theme = th;
   segOn('theme', function (c) { return c.dataset.t === th; });

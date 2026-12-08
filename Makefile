@@ -58,7 +58,7 @@ test: $(FONTS_H)                ## host unit tests, no hardware
 # warnings as errors. Catches host-only code creeping into portable layers.
 ARM_CC  = $(HOME)/.platformio/packages/toolchain-gccarmnoneeabi/bin/arm-none-eabi-gcc
 PORTABLE = lib/app/app.c lib/app/acquire.c lib/app/sound.c lib/app/ucal.c lib/app/readout.c lib/app/settings.c lib/app/menu.c lib/datalog/datalog.c lib/savelist/savelist.c \
-           lib/app/app_scpi.c lib/app/clock.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
+           lib/app/app_scpi.c lib/app/clock.c lib/app/power.c lib/app/link.c lib/app/setreg.c lib/app/wifipage.c lib/scpi/scpi.c \
            lib/store/store.c lib/measure/meas.c \
            lib/measure/meas_temp.c lib/ui/ui.c lib/afe/hy3131.c lib/display/lcd.c \
            lib/console/flashdump.c lib/console/txq.c lib/keypad/keypad.c

@@ -195,11 +195,20 @@ static void hello(httpd_req_t *req)
     link_backlog(ws_send_bin, req);
 }
 
+/* The page password covers the socket too: checked before the switch to
+ * WebSocket (the handler itself never sees the handshake). */
+static esp_err_t ws_auth(httpd_req_t *req)
+{
+    return authorised(req) ? ESP_OK : ESP_FAIL;
+}
+
 static esp_err_t ws_handler(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) {
-        if (!authorised(req)) return ESP_FAIL;
-        hello(req);
+        /* ESP-IDF 6.1 answers the handshake itself and never calls this for
+         * it, so nothing can be sent here: the page asks with {"t":"hello"}
+         * once open (one path, so a future ESP-IDF can't double the backlog).
+         * The password is checked before the handshake (ws_auth). */
         return ESP_OK;
     }
     httpd_ws_frame_t f = { 0 };
@@ -299,9 +308,38 @@ static esp_err_t json_reply(httpd_req_t *req, const char *j)
 
 static esp_err_t api_wifilog(httpd_req_t *req)
 {
-    static char b[1400];
+    static char b[4096];                         /* 48 events */
     wifi_log_json(b, sizeof b);
     return json_reply(req, b);
+}
+
+static esp_err_t api_txpower_get(httpd_req_t *req)
+{
+    char b[80];
+    wifi_txpower_json(b, sizeof b);
+    return json_reply(req, b);
+}
+
+static esp_err_t api_txpower_post(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    char b[100], o[60];
+    long q;
+    if (body(req, b, sizeof b) < 0 || !lu_json_int(b, "qdbm", &q)) return json_reply(req, "{\"ok\":false}");
+    int r = wifi_txpower_set((int)q);
+    if (r < 0) return json_reply(req, "{\"ok\":false,\"why\":\"not connected, or busy\"}");
+    snprintf(o, sizeof o, "{\"ok\":true,\"trying\":%d}", r);   /* saved if two joins at it work */
+    return json_reply(req, o);
+}
+
+static esp_err_t api_txtrial(httpd_req_t *req)
+{
+    if (!authorised(req)) return ESP_OK;
+    char b[100];
+    long q, n = 10;
+    if (body(req, b, sizeof b) < 0 || !lu_json_int(b, "qdbm", &q)) return json_reply(req, "{\"ok\":false}");
+    lu_json_int(b, "n", &n);
+    return json_reply(req, wifi_txtrial((int)q, (int)n) ? "{\"ok\":true}" : "{\"ok\":false,\"why\":\"not connected, or busy\"}");
 }
 
 static esp_err_t api_status(httpd_req_t *req)
@@ -485,9 +523,12 @@ void web_start(void)
     c.send_wait_timeout = 1;                 /* s: a stuck page can't hold the server (bcast) */
     if (httpd_start(&srv, &c) != ESP_OK) { ESP_LOGE(TAG, "no server"); return; }
     static const httpd_uri_t uris[] = {
-        { .uri = "/ws", .method = HTTP_GET, .handler = ws_handler, .is_websocket = true },
+        { .uri = "/ws", .method = HTTP_GET, .handler = ws_handler, .is_websocket = true, .ws_pre_handshake_cb = ws_auth },
         { .uri = "/api/status", .method = HTTP_GET, .handler = api_status },
         { .uri = "/api/wifilog", .method = HTTP_GET, .handler = api_wifilog },
+        { .uri = "/api/txpower", .method = HTTP_GET, .handler = api_txpower_get },
+        { .uri = "/api/txpower", .method = HTTP_POST, .handler = api_txpower_post },
+        { .uri = "/api/txtrial", .method = HTTP_POST, .handler = api_txtrial },
         { .uri = "/api/scan", .method = HTTP_GET, .handler = api_scan },
         { .uri = "/api/wifi", .method = HTTP_GET, .handler = api_wifi_get },
         { .uri = "/api/wifi", .method = HTTP_POST, .handler = api_wifi_post },

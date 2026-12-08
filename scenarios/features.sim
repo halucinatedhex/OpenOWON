@@ -198,3 +198,23 @@ expect sub SAVED 2/169
 shot build/sim-40-saved.bmp
 key F5
 run 300
+
+# B48: AUTO OFF (Utility). 30 s before the idle time is up a notice goes over
+# the screen; a key keeps the meter on, and is not acted on.
+key UTILITY
+key UTILITY
+menu AUTO OFF
+key RIGHT
+run 100
+expect menu 5 min
+key UTILITY
+key V
+run 271500
+expect notice POWER OFF IN 29 s - ANY KEY KEEPS IT ON
+shot build/sim-41-auto-off.bmp
+key I
+run 300
+expect notice 
+expect func DCV
+run 300000
+expect power off

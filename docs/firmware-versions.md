@@ -91,11 +91,23 @@ from.
 
 Set up as input, pull-up mode, at `0x08004DDA` (V4.7.0), immediately followed
 by `pin_write(GPIOA, PA12, 0)` (`0x0800529C` → `GPIO_ResetBits`). On this GPIO
-that writes ODR = 0, which selects the pull-**down**. What reads it is not
-traced yet. A charger-status or supply-detect line would fit
-next to a battery gauge. **Open.**
+that writes ODR = 0, which selects the pull-**down**.
 
-Our firmware leaves both pins alone, which is safe on every board.
+**PA12 is stock's auto power-off line** (read 2026-12-08). Only one other call
+in the whole image touches it: `pin_write(GPIOA, PA12, 1)` (V4.9.1 `0x0800537A`,
+V4.7.0 `0x080051E6`), which switches the input's pull from down to **up**. It
+runs in `stock_TIM4_IRQHandler` (`0x080051AC`), which also counts a word at
+`0x20003720+0x3EC` once a tick. A key press flag clears the count. The
+limit is a float setting (RAM `0x20001548+0x14`, -1.0 = never) times
+60 × 60 × 1000: hours, on a 1 ms tick. When the count passes the limit, PA12 goes
+to pull-up. The settings loader prints `auto off time %f default!` when the
+stored value is invalid. So the GD32 asks for power-off through a weak pull on
+PA12 (LQFP48 pin 33). That points to the ATtiny202 (U6) reading this line
+and cutting `PWR_EN` when it goes high. V2.1.2, the mains XDM1041 build, has
+neither the pin nor the string. **Confirmed on our meter 2026-12-08:** our firmware switching PA12 to
+pull-up (as stock does, never driven) switched the meter off.
+
+Our firmware reads PB0 for the battery gauge (B47). Since 2026-12-08 it asks for power-off as stock does, PA12 pulled up (AUTO OFF, LOW BATT OFF, POWER OFF; `lib/app/power.h`), never driven; until asked it leaves PA12 as the chip resets it (stock pulls it down at power-on), so boards that use the pin otherwise see no change. If the meter is still running 3 s after the request, it lets go and carries on.
 
 ### The bootloader handshake (0x0803D000)
 
@@ -180,7 +192,7 @@ across them) and the XDM1041. Its provenance is the poster's word; avrnoob
 
 ## Open
 
-- What PA12 is, and whether the PB0 gauge is a battery (trace the RAM flag).
+- ~~What PA12 is~~ (stock's auto power-off request, above; to confirm on the meter). Whether the PB0 gauge is a battery: yes (B47).
 - Whether the bootloader checks the 0x0803D000 CRC once the marker is set.
 - 3.x images: none in hand. They would show whether "different LCD panel"
   (OWON, about 3.x) changed anything in the app, or only in the bootloader,

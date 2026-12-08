@@ -21,6 +21,7 @@
 #include "meas_temp.h"
 #include "menu.h"
 #include "platform.h"
+#include "power.h"
 #include "sound.h"
 #include "scpi.h"
 #include "settings.h"
@@ -64,7 +65,7 @@ typedef enum { UCAL_JOB_IDLE = 0, UCAL_JOB_BUSY, UCAL_JOB_DONE, UCAL_JOB_ERR } u
 #define APP_NREC_INT       9     /* recording intervals (the first, 15 ms, is B24 fast recording) */
 
 #ifndef APP_VERSION
-#define APP_VERSION "OpenOWON-0.2.0"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
+#define APP_VERSION "OpenOWON-0.2.1"   /* tools tell us from stock by "OpenOWON" (older builds: "XDM1241-OPEN") */
 #endif
 
 typedef enum { SCREEN_MEASURE = 0, SCREEN_GRAPH, SCREEN_RECORD, SCREEN_SAVED } app_screen_t;
@@ -96,6 +97,7 @@ typedef struct {
     char wifi_line[WIFI_NLINES][48]; /* B42: Utility -> WI-FI page */
     uint8_t wifi_nlines;
     bool wifi_qr;                    /* the page shows its two QR codes */
+    char notice[48];          /* B48: a power-off warning, over every screen */
 } app_view_t;
 
 typedef struct app {
@@ -177,6 +179,14 @@ typedef struct app {
     uint8_t   dim_idx;                /* menu_dim_s[] */
     bool      dimmed;
     uint32_t  last_key_at;
+    /* B48: switching itself off (power.h) */
+    uint8_t   auto_off_idx;           /* preference: pwr_auto_min[], 0 = never */
+    bool      low_batt_off;           /* preference: off on an empty cell (default on) */
+    pwr_t     pwr;
+    uint32_t  last_active_at;         /* a key or a command */
+    bool      pwr_off_due;            /* ask the board once the frame showing it is drawn */
+    int8_t    pwr_left_shown;         /* the warning's seconds last drawn */
+    uint32_t  pwr_note_until;         /* "did not take" shown until */
     uint8_t   baud_idx;               /* menu_baud[] */
     uint32_t  baud_set;               /* last rate given to the board */
     int       theme_idx;
@@ -328,6 +338,7 @@ int  app_battery_pct(int mv);     /* B47: 0-100 from the cell's mV, -1 if unknow
  * than the XDM1241 (the XDM1041 and XDM2041 have none), or the battery
  * reads below APP_BATT_NONE_MV. An unknown model goes by the reading. */
 bool app_battery_none(const app_t *a, int mv);
+bool app_cell_known(const app_t *a);   /* B48: the model is an XDM1241 */
 void app_draw(const app_t *a, fb_t *f);    /* draw the view into any window */
 void app_render(app_t *a);                 /* draw + push changed bands to the panel */
 

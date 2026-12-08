@@ -27,13 +27,6 @@ void ws_ap_ssid(char out[33], const char *node)
     snprintf(out, 33, "OpenOWON-Setup-%s", node);
 }
 
-void ws_ap_pass(char out[WS_AP_PASS_LEN + 1], const uint8_t rnd[WS_AP_PASS_LEN])
-{
-    static const char abc[] = "abcdefghjkmnpqrstuvwxyz23456789";   /* nothing to misread */
-    for (int i = 0; i < WS_AP_PASS_LEN; i++) out[i] = abc[rnd[i] % (sizeof abc - 1)];
-    out[WS_AP_PASS_LEN] = 0;
-}
-
 static size_t put_escaped(char *out, size_t cap, size_t n, const char *s)
 {
     for (; *s && n + 2 < cap; s++) {

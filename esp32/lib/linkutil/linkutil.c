@@ -183,3 +183,24 @@ bool lu_reclaim_due(uint32_t now, uint32_t last_record, uint32_t last_claim)
 {
     return now - last_record > LU_RECLAIM_MS && now - last_claim > LU_RECLAIM_MS;
 }
+
+int lu_txq_clamp(int qdbm)
+{
+    return qdbm < LU_TXQ_MIN ? LU_TXQ_MIN : qdbm > LU_TXQ_MAX ? LU_TXQ_MAX : qdbm;
+}
+
+void lu_trial_start(lu_trial_t *t, int qdbm, int n)
+{
+    t->qdbm = lu_txq_clamp(qdbm);
+    t->n = n < 1 ? 1 : n > LU_TRIAL_MAX ? LU_TRIAL_MAX : n;
+    t->i = 0;
+    t->active = true;
+}
+
+int lu_trial_next(lu_trial_t *t)
+{
+    if (!t->active) return -1;
+    if (t->i >= t->n) { t->active = false; return -1; }
+    t->i++;
+    return t->qdbm;
+}

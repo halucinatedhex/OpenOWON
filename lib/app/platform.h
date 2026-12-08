@@ -87,6 +87,11 @@ typedef struct {
     /* Battery voltage in mV, or -1 (B47: PB0 through a 1:2 divider on the
      * XDM1241). NULL: not measured. */
     int       (*battery_mv)(void);
+    /* B48: ask the power controller to switch the meter off (true), or
+     * withdraw the request (false: the pin is left as at reset). Stock V4.x does this
+     * by switching PA12's pull from down to up (docs/firmware-versions.md).
+     * NULL: the board can't switch itself off. */
+    void      (*power_off)(bool off);
     /* Model name from the factory record ("XDM1241", "XDM1041"), "" or NULL
      * if unknown. Only the XDM1241 has a cell (issue #1). */
     const char *model;

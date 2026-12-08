@@ -97,6 +97,62 @@ eq(se[0].min, 10, 'int min'); eq(se[0].step, 10, 'int step');
 eq(se[1].options, ['stock', 'dark', 'amber'], 'enum options');
 eq(se[2].type, 'T', 'text type');
 
+/* settings rows: the clock row carries its sync button whatever it shows */
+var ck = OO.parseSettings('clock|T|0|NOT SET|')[0];
+yes(OO.settingRow(ck, 'Clock').indexOf('data-sync="1"') >= 0, 'clock row: sync button when NOT SET');
+ck = OO.parseSettings('clock|T|0|2026-12-08 14:05:33|')[0];
+yes(OO.settingRow(ck, 'Clock').indexOf('data-sync="1"') >= 0, 'clock row: sync button when set');
+yes(OO.settingRow(se[2], 'Firmware').indexOf('data-sync') < 0, 'other rows: no sync button');
+yes(OO.settingRow({ name: 'x', type: 'T', text: '<b>' }, 'X').indexOf('&lt;b&gt;') >= 0, 'row text escaped');
+/* B48: actions that need a yes first */
+yes(/default/i.test(OO.actionConfirm('defaults')), 'defaults: asks');
+yes(/off/i.test(OO.actionConfirm('power_off')), 'power off: asks');
+eq(OO.actionConfirm('wifi_setup'), null, 'wifi setup: no question');
+
+/* a reconnect's backlog: only readings newer than those held */
+var its = [0, 1, 2, 3, 4].map(function (k) { return { seq: 100 + k }; });
+eq(OO.freshItems(its, 102).map(function (i) { return i.seq; }), [103, 104], 'fresh: newer than held');
+eq(OO.freshItems(its, 104).length, 0, 'fresh: nothing new');
+eq(OO.freshItems(its, -1).length, 5, 'fresh: nothing held');
+eq(OO.freshItems([{ seq: 3 }, { seq: 4 }], 500).length, 2, 'fresh: the meter restarted (all lower): a new session, kept');
+
+/* Clear: the first reading at or after the clear */
+eq(OO.keepAfter([1, 2, 3], 2), 1, 'keepAfter middle');
+eq(OO.keepAfter([1, 2, 3], 9), 3, 'keepAfter none left');
+eq(OO.keepAfter([1, 2, 3], 0), 0, 'keepAfter all kept');
+eq(OO.keepAfter([], 5), 0, 'keepAfter empty');
+
+/* the meter's clock: compared with this device's when the page opens */
+var n = new Date(2026, 11, 8, 14, 5, 33);
+eq(OO.clockPlan('0,0,0', '0,0,0', n).act, 'set', 'clock unset: set');
+var cp = OO.clockPlan('2026,12,8', '14,5,34', n); eq(cp.act, 'none', 'clock 1 s: none'); eq(cp.diff, 1, 'clock 1 s ahead');
+cp = OO.clockPlan('2026,12,8', '14,4,52', n); eq(cp.act, 'set', 'clock 41 s: set'); eq(cp.diff, -41, 'clock 41 s behind');
+cp = OO.clockPlan('2026,12,8', '13,5,33', n); eq(cp.act, 'ask', 'clock 1 h: ask'); eq(cp.diff, -3600, 'clock 1 h behind');
+eq(OO.clockPlan('2026,12,8', '14,10,33', n).act, 'set', 'clock 300 s: still set');
+eq(OO.clockPlan('2026,12,8', '14,10,34', n).act, 'ask', 'clock 301 s: ask');
+eq(OO.clockPlan('2026,12,7', '14,5,33', n).act, 'ask', 'clock a day out: ask');
+eq(OO.clockPlan(null, '14,5,33', n).act, 'error', 'clock: no date reply');
+eq(OO.clockPlan('x', '14,5,33', n).act, 'error', 'clock: bad date reply');
+eq(OO.clockPlan('0,0,0', '14,5,33', n).act, 'error', 'clock: a time without a date');
+eq(OO.clockPlan('2026,12,9', '0,0,0', new Date(2026, 11, 9, 0, 0, 30)).act, 'set', 'clock: midnight is a time (30 s behind)');
+eq(OO.clockPlan('2026,12,8', '14,5', n).act, 'error', 'clock: short reply');
+eq(OO.clockCmds(n), ['SYST:TIME 14,5,33', 'SYST:DATE 2026,12,8'], 'clock commands: time first (the meter keeps the other half; its own midnight between them)');
+eq(OO.clockSafe(new Date(2026, 11, 8, 23, 59, 57)), false, 'not just before midnight');
+eq(OO.clockSafe(new Date(2026, 11, 8, 23, 59, 56)), true, '4 s before midnight is fine');
+eq(OO.clockSafe(n), true, 'afternoon is fine');
+eq(OO.clockDelay(new Date(2026, 11, 8, 14, 5, 33, 250)), 750, 'set on the next whole second');
+eq(OO.clockDelay(new Date(2026, 11, 8, 14, 5, 33, 0)), 0, 'already on a whole second');
+eq(OO.clockDiffText(-41), '41 s behind', 'diff text s');
+eq(OO.clockDiffText(3600), '1 h 0 min ahead', 'diff text h');
+eq(OO.clockDiffText(-330), '5 min 30 s behind', 'diff text min');
+eq(OO.clockDiffText(-90000), '1 day 1 h behind', 'diff text day');
+
+eq(OO.clockAction({ act: 'set', diff: 0 }), { sync: true, toast: 'Meter clock set from this device', ask: '' }, 'action: unset');
+eq(OO.clockAction({ act: 'set', diff: -41 }), { sync: true, toast: 'Meter clock corrected by 41 s', ask: '' }, 'action: drift');
+eq(OO.clockAction({ act: 'ask', diff: -3600 }), { sync: false, toast: '', ask: 'The meter\'s clock is 1 h 0 min behind this device.' }, 'action: ask');
+eq(OO.clockAction({ act: 'none', diff: 1 }), { sync: false, toast: '', ask: '' }, 'action: none');
+eq(OO.clockAction({ act: 'error', diff: 0 }), { sync: false, toast: '', ask: '' }, 'action: error');
+
 /* node names: the same rules as esp32/lib/wsetup */
 ['bench-meter', 'a', 'openowon-a3f2', 'abcdefghijklmnopqrstuvwx'].forEach(function (n) { yes(OO.nodeNameOk(n), 'name ok: ' + n); });
 ['', '-bench', 'bench-', 'Bench', 'bench meter', 'bench.local', 'abcdefghijklmnopqrstuvwxy'].forEach(function (n) { yes(!OO.nodeNameOk(n), 'name refused: ' + n); });

@@ -24,10 +24,12 @@ typedef enum {
     /* display */
     MI_BACKLIGHT = 0,
     MI_DIM,
+    MI_AUTO_OFF,        /* B48: NEVER, 5-60 min idle */
     MI_THEME,
     MI_BARGRAPH,
     MI_DIGITS,          /* forum #327: FIXED (equal-width) or STOCK digits */
     MI_BATT_GAUGE,      /* issue #1: AUTO hides it on a meter with no cell */
+    MI_LOWBATT_OFF,     /* B48: switch off on an empty cell */
     /* measuring */
     MI_SPEED,
     MI_F5_KEY,          /* forum #326: the F5 shortcut */
@@ -53,6 +55,7 @@ typedef enum {
     MI_WIFI_SETUP,      /* B42: action: the Wi-Fi page, and ask the ESP32 for setup mode */
     MI_BAUD,
     MI_TERMINAL,
+    MI_POWER_OFF,       /* B48: action: press RIGHT twice */
     MI_DEFAULTS,        /* action: press RIGHT twice */
     MI_VERSION,         /* read-only from here on */
     MI_MODEL,           /* from the factory record */

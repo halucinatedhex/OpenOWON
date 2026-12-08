@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "app.h"
+#include "power.h"
 
 /* Not time-critical: size over speed (the meter build is -O2, and the image
  * must fit 18 bootloader packs; linker/app.ld). */
@@ -15,6 +16,7 @@
 const char *const menu_labels[MI_COUNT] = {
     [MI_BACKLIGHT] = "BACKLIGHT",
     [MI_DIM]       = "DIM AFTER",
+    [MI_AUTO_OFF]  = "AUTO OFF",
     [MI_BEEPER]    = "BEEPER",
     [MI_BEEP_PITCH] = "BEEP PITCH",
     [MI_BEEP_VOL]  = "BEEP VOLUME",
@@ -30,6 +32,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_BARGRAPH]  = "BAR GRAPH",
     [MI_DIGITS]    = "DIGITS",
     [MI_BATT_GAUGE] = "BATTERY GAUGE",
+    [MI_LOWBATT_OFF] = "LOW BATT OFF",
     [MI_SPEED]     = "SPEED",
     [MI_F5_KEY]    = "F5 KEY",
     [MI_TEMP_UNIT] = "TEMP UNIT",
@@ -41,6 +44,7 @@ const char *const menu_labels[MI_COUNT] = {
     [MI_WIFI_SETUP] = "WI-FI SETUP",
     [MI_BAUD]      = "BAUD",
     [MI_TERMINAL]  = "TERMINAL MODE",
+    [MI_POWER_OFF] = "POWER OFF",
     [MI_DEFAULTS]  = "LOAD DEFAULTS",
     [MI_VERSION]   = "VERSION",
     [MI_MODEL]     = "MODEL",
@@ -67,6 +71,9 @@ const uint16_t menu_thresholds[MENU_NTHRESH] = { 5, 10, 20, 30, 50, 100, 200, 50
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+/* An action row waiting for its second press (only the row under the cursor). */
+static bool armed(const app_t *a, menu_item_t it) { return a->menu_armed && a->menu_sel == (int)it; }
+
 void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
 {
     static const char *const speeds[] = { "LOW", "MID", "HIGH" };
@@ -78,6 +85,14 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_DIM:
         if (!menu_dim_s[a->dim_idx]) snprintf(out, cap, "NEVER");
         else snprintf(out, cap, "%u min", menu_dim_s[a->dim_idx] / 60u);
+        break;
+    case MI_AUTO_OFF:                                /* B48 */
+        if (!pwr_auto_min[a->auto_off_idx % PWR_NAUTO]) snprintf(out, cap, "NEVER");
+        else snprintf(out, cap, "%u min", pwr_auto_min[a->auto_off_idx % PWR_NAUTO]);
+        break;
+    case MI_LOWBATT_OFF: snprintf(out, cap, "%s", a->low_batt_off ? "ON" : "OFF"); break;
+    case MI_POWER_OFF:
+        snprintf(out, cap, "%s", armed(a, it) ? "Press > again" : a->pwr.st == PWR_FAILED ? "FAILED >" : ">");
         break;
     case MI_BEEPER:    snprintf(out, cap, "%s", a->beeper ? "ON" : "OFF"); break;
     case MI_THRESHOLD: snprintf(out, cap, "%u " "\xCE\xA9", a->cont_threshold); break;
@@ -122,7 +137,7 @@ void menu_value(const app_t *a, menu_item_t it, char *out, size_t cap)
     case MI_DBM_REF:   snprintf(out, cap, "%u " "\xCE\xA9", meas_dbm_rref[a->rref_idx]); break;
     case MI_THEME:     snprintf(out, cap, "%s", a->theme->name); break;
     case MI_BAUD:      snprintf(out, cap, "%lu", (unsigned long)menu_baud[a->baud_idx]); break;
-    case MI_DEFAULTS:  snprintf(out, cap, "%s", a->menu_armed ? "Press > again" : ">"); break;
+    case MI_DEFAULTS:  snprintf(out, cap, "%s", armed(a, it) ? "Press > again" : ">"); break;
     case MI_VERSION:   snprintf(out, cap, "%s", APP_VERSION); break;
     case MI_MODEL:     snprintf(out, cap, "%s", p->model && p->model[0] ? p->model : "UNKNOWN"); break;
     case MI_CLOCK: {                                 /* B33 */
@@ -178,6 +193,14 @@ void menu_adjust(app_t *a, menu_item_t it, int dir)
         break;
     }
     case MI_DIM:       a->dim_idx = (uint8_t)clampi(a->dim_idx + dir, 0, MENU_NDIM - 1); break;
+    case MI_AUTO_OFF:  a->auto_off_idx = (uint8_t)clampi(a->auto_off_idx + dir, 0, PWR_NAUTO - 1); break;
+    case MI_LOWBATT_OFF: a->low_batt_off = !a->low_batt_off; break;
+    case MI_POWER_OFF:                                   /* B48 */
+        if (dir < 0) { a->menu_armed = false; break; }
+        if (!a->menu_armed) { a->menu_armed = true; return; }
+        a->menu_armed = false;
+        pwr_request(&a->pwr);
+        break;
     case MI_BEEPER:    a->beeper = !a->beeper; break;
     case MI_THRESHOLD: a->cont_threshold = step_threshold(a->cont_threshold, dir); break;
     /* Beep settings preview themselves (SND_TEST) as they change. */
@@ -255,6 +278,10 @@ static void close_menu(app_t *a)
 bool menu_item_visible(const app_t *a, int item)
 {
     if (item == MI_WIFI || item == MI_WIFI_SETUP) return a->link_seen;
+    if (item == MI_AUTO_OFF || item == MI_LOWBATT_OFF || item == MI_POWER_OFF) {
+        if (!a->p || !a->p->power_off) return false;     /* B48: a board that can */
+        return item != MI_LOWBATT_OFF || app_cell_known(a);   /* a cell only on an XDM1241 */
+    }
     return item >= 0 && item < MI_COUNT;
 }
 

@@ -48,7 +48,7 @@ safe. If it turns out unlocked, back it up and reflash in place instead.
 mod (#221): they cut the button's trace to the ATtiny and used PA1 (high:
 slow start, low: immediate shutdown) and PA2 (the button). Those are probably
 the ATtiny's own pin names. Several things are still open:
-- **Which pin drives `PWR_EN`.**
+- **Which pin drives `PWR_EN`.** (The GD32's side is probably settled: stock V4.x asks for power-off by switching PA12's pull from down to up, `firmware-versions.md`.)
 - **Whether it senses VBAT.**
 - **Whether it talks to the GD32,** and if so how. Header CO2 (`scl sda gnd
   3v`) suggests I2C, but on this chip I2C uses PA1/PA2, the same pins piit79

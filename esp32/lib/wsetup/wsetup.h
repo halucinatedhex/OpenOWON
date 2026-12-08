@@ -1,9 +1,10 @@
 /* Wi-Fi setup for the OpenOWON Link (design: "Wi-Fi setup").
  *
  * Names: the node name becomes <name>.local and the setup network
- * OpenOWON-Setup-<name>; the setup network's password is random, shown only
- * on the meter's screen. QR codes for the meter's Wi-Fi page are encoded
- * here (the meter has no room for an encoder) and sent as SYST:LINK:QR.
+ * OpenOWON-Setup-<name>; the setup network's password is WS_AP_PASS, the
+ * same on every Link, shown on the meter's screen with a join QR code. QR
+ * codes for the meter's Wi-Fi page are encoded here (the meter has no room
+ * for an encoder) and sent as SYST:LINK:QR.
  *
  * The fallback machine: at power-on, if no saved network connects within
  * 20 s, setup mode starts; a dropped connection gets 120 s; setup mode
@@ -21,7 +22,8 @@
 
 #define WS_NAME_MAX      24
 #define WS_NNETS          5
-#define WS_AP_PASS_LEN   10
+#define WS_AP_PASS       "openowon"   /* the setup network's password: fixed, simple (owner, 2026-12-08) */
+#define WS_AP_PASS_LEN   8
 #define WS_QR_MAX        41      /* version 6: the meter's limit */
 #define WS_QR_BYTES      ((WS_QR_MAX * WS_QR_MAX + 7) / 8)
 #define WS_QR_CMD_MAX   320      /* the meter's SCPI line */
@@ -39,7 +41,6 @@
 bool   ws_node_name_ok(const char *n);                        /* [a-z0-9-]{1,24}, no '-' at either end */
 void   ws_default_name(char out[WS_NAME_MAX + 1], const uint8_t mac[6]);
 void   ws_ap_ssid(char out[33], const char *node);
-void   ws_ap_pass(char out[WS_AP_PASS_LEN + 1], const uint8_t rnd[WS_AP_PASS_LEN]);
 /* WIFI:T:WPA;S:<ssid>;P:<pass>;; with \ ; , : " escaped; T:nopass without a password. */
 size_t ws_qr_text(char *out, size_t cap, const char *ssid, const char *pass);
 /* QR modules of text, bit y*size+x (LSB first); returns the size, 0 if too long. */

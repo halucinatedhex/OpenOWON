@@ -128,6 +128,8 @@ static void prefs_defaults(app_t *a)
     a->rec_int_idx = 2;                 /* 1 s */
     a->rec_manual = false;
     a->batt_gauge = APP_GAUGE_AUTO;     /* issue #1 */
+    a->auto_off_idx = 0;                /* B48: never, as before */
+    a->low_batt_off = true;             /* B48: an empty cell switches off */
     a->wifi_on = 1;                     /* B42 */
     a->rec_cursor = -1;
     a->rec_step = 1;
@@ -204,7 +206,9 @@ void app_init(app_t *a, const platform_t *p)
     meas_filter_reset(&a->filt);
     hy3131_init(p->afe_bus);
     lcd_init(p->lcd);
-    a->last_key_at = p->millis();
+    a->last_key_at = a->last_active_at = p->millis();
+    pwr_init(&a->pwr);
+    a->pwr_left_shown = -1;
     app_apply_prefs(a);
     restart(a);
 }
@@ -1064,22 +1068,65 @@ traced:;
     }
 }
 
-/* Save power-on settings once they have been stable for a while. */
-static void persist(app_t *a, uint32_t now)
+/* Save power-on settings once they have been stable for a while; `now_too`
+ * saves a change at once (B48: before switching off). */
+static void persist_ex(app_t *a, uint32_t now, bool now_too)
 {
     if (!a->p->store) return;
     uint8_t cur[SETTINGS_MAX_LEN];
     size_t n = settings_pack(a, cur, sizeof cur);
     bool differs = n != a->saved_len || memcmp(cur, a->saved, n) != 0;
     if (!differs) { a->save_pending = false; return; }
-    if (!a->save_pending) { a->save_pending = true; a->changed_at = now; return; }
-    if (now - a->changed_at < SETTINGS_SAVE_DELAY_MS) return;
+    if (!now_too) {
+        if (!a->save_pending) { a->save_pending = true; a->changed_at = now; return; }
+        if (now - a->changed_at < SETTINGS_SAVE_DELAY_MS) return;
+    }
     if (store_save(&a->store, cur, n, SETTINGS_VERSION) == 0) {
         memcpy(a->saved, cur, n);
         a->saved_len = n;
         a->saves++;
     }
     a->save_pending = false;
+}
+
+static void persist(app_t *a, uint32_t now) { persist_ex(a, now, false); }
+
+/* B48: idle and empty-cell power-off, and POWER OFF (power.h). */
+static void power_step(app_t *a, uint32_t now)
+{
+    const platform_t *p = a->p;
+    int mv = p->power_off && p->battery_mv && app_cell_known(a) ? p->battery_mv() : -1;
+    if (mv >= 0 && app_battery_none(a, mv)) mv = -1;              /* no cell: nothing to run flat */
+    pwr_in_t in = {
+        .now = now, .idle_ms = now - a->last_active_at, .busy = a->log.active,
+        .auto_min = pwr_auto_min[a->auto_off_idx % PWR_NAUTO], .low_batt_on = a->low_batt_off,
+        .batt_mv = mv, .can = p->power_off != NULL,
+    };
+    pwr_state_t was = a->pwr.st;
+    pwr_act_t act = pwr_step(&a->pwr, &in);
+    if (a->pwr.st != was) {
+        a->dirty = true;
+        if (a->pwr.st == PWR_WARN_IDLE || a->pwr.st == PWR_WARN_BATT) {
+            if (a->dimmed) { a->dimmed = false; app_apply_prefs(a); }   /* show it */
+            app_sound(a, SND_ALARM);
+        }
+    }
+    int left = pwr_warn_left_s(&a->pwr, now);
+    if (left != a->pwr_left_shown) { a->pwr_left_shown = (int8_t)left; a->dirty = true; }
+    if (act == PWR_ACT_OFF) {
+        if (a->log.active) app_rec_stop(a);           /* the session ends cleanly */
+        persist_ex(a, now, true);                     /* settings as they are now */
+        a->pwr_off_due = true;                        /* once "POWERING OFF" is on screen */
+        a->dirty = true;
+    } else if (act == PWR_ACT_RELEASE) {
+        p->power_off(false);                          /* still running: let go, carry on */
+        a->pwr_note_until = now + 5000u;
+        a->dirty = true;
+    }
+    if (a->pwr.st == PWR_FAILED && a->pwr_note_until && (int32_t)(now - a->pwr_note_until) >= 0) {
+        a->pwr_note_until = 0;
+        a->dirty = true;
+    }
 }
 
 void app_step(app_t *a)
@@ -1095,8 +1142,13 @@ void app_step(app_t *a)
             a->nkeyq--;
         } else if (!p->key_poll || (k = p->key_poll()) == KEY_NONE) break;
         keyed = true;
-        a->last_key_at = now;
+        a->last_key_at = a->last_active_at = now;
         app_sound(a, SND_CLICK);          /* the click, on every press, as stock */
+        if (a->pwr.st == PWR_WARN_IDLE || a->pwr.st == PWR_WARN_BATT || a->pwr.st == PWR_GOING) {
+            pwr_activity(&a->pwr, now, true);   /* B48: the key only keeps it on */
+            a->dirty = true;
+            continue;
+        }
         if (a->dimmed) {                  /* the first key only wakes the panel */
             a->dimmed = false;
             app_apply_prefs(a);
@@ -1112,7 +1164,11 @@ void app_step(app_t *a)
     if (p->serial_read) {
         char rx[64];
         size_t n;
-        while ((n = p->serial_read(rx, sizeof rx)) > 0) scpi_input(&a->scpi, rx, n);
+        while ((n = p->serial_read(rx, sizeof rx)) > 0) {
+            a->last_active_at = p->millis();            /* B48: a program is using it */
+            pwr_activity(&a->pwr, a->last_active_at, false);
+            scpi_input(&a->scpi, rx, n);
+        }
     }
 
     acq_sample_t s;
@@ -1126,8 +1182,10 @@ void app_step(app_t *a)
     } else if (acq_poll(&a->acq, p, &s)) sample(a, &s);
 
     now = p->millis();
+    power_step(a, now);
     uint32_t dim_ms = menu_dim_s[a->dim_idx] * 1000u;
-    if (dim_ms && !a->dimmed && now - a->last_key_at >= dim_ms) {
+    bool warned = a->pwr.st == PWR_WARN_IDLE || a->pwr.st == PWR_WARN_BATT || a->pwr.st == PWR_GOING;
+    if (dim_ms && !a->dimmed && !warned && now - a->last_key_at >= dim_ms) {   /* B48: not over a warning */
         a->dimmed = true;
         app_apply_prefs(a);
     }
@@ -1148,6 +1206,10 @@ void app_step(app_t *a)
         app_render(a);
         a->dirty = false;
         a->last_frame_at = p->millis();
+    }
+    if (a->pwr_off_due) {                 /* B48: "POWERING OFF" is on the panel */
+        a->pwr_off_due = false;
+        p->power_off(true);
     }
 }
 
@@ -1388,6 +1450,15 @@ int app_battery_pct(int mv)
     return 100;
 }
 
+/* B48: only a meter the factory record names as an XDM1241 has a cell to
+ * protect. An XDM1041 (mains) or an unreadable model never switches off for
+ * the battery: its PB0 can read anything. */
+bool app_cell_known(const app_t *a)
+{
+    const char *m = a->p->model;
+    return m && strncmp(m, "XDM1241", 7) == 0;
+}
+
 bool app_battery_none(const app_t *a, int mv)
 {
     const char *m = a->p->model;
@@ -1405,12 +1476,30 @@ static int gauge_pct(const app_t *a)
     return app_battery_pct(mv);
 }
 
+/* B48: the power-off warning, over whatever screen is up. */
+static void power_notice(const app_t *a, char *out, size_t cap)
+{
+    uint32_t now = a->p->millis();
+    int left = pwr_warn_left_s(&a->pwr, now);
+    switch (a->pwr.st) {
+    case PWR_WARN_IDLE: snprintf(out, cap, "POWER OFF IN %d s - ANY KEY KEEPS IT ON", left); break;
+    case PWR_WARN_BATT: snprintf(out, cap, "BATTERY EMPTY - OFF IN %d s", left); break;
+    case PWR_ASKED:
+    case PWR_GOING:     snprintf(out, cap, "POWERING OFF"); break;
+    case PWR_FAILED:
+        if (a->pwr_note_until) snprintf(out, cap, "POWER-OFF DID NOT TAKE");
+        break;
+    default: break;
+    }
+}
+
 void app_build_view(app_t *a)
 {
     app_view_t *v = &a->view;
     memset(v, 0, sizeof *v);
     v->battery = (int8_t)gauge_pct(a);
     ui_set_battery(v->battery);           /* in the view, so a change redraws */
+    power_notice(a, v->notice, sizeof v->notice);
     int r = a->range[a->fn];
     double d = displayed(a);
     bool over = a->overload;
@@ -1643,7 +1732,7 @@ static bool graph_scale(const app_t *a, float out[2])
     return true;
 }
 
-void app_draw(const app_t *a, fb_t *f)
+static void draw_screen(const app_t *a, fb_t *f)
 {
     const app_view_t *v = &a->view;
     const theme_t *th = a->theme;
@@ -1753,6 +1842,20 @@ void app_draw(const app_t *a, fb_t *f)
         int ss = fb_text_w(v->sub2, 2) <= SCR_W - RAIL_W - 24 ? 2 : 1;
         fb_text(f, 12, BAR_H + 198 + (fb_text_h(2) - fb_text_h(ss)) / 2, v->sub2, ss, th->fg);
     }
+}
+
+/* B48: a power-off notice goes over every screen, a band across the middle. */
+void app_draw(const app_t *a, fb_t *f)
+{
+    draw_screen(a, f);
+    const char *n = a->view.notice;
+    if (!n[0]) return;
+    const theme_t *th = a->theme;
+    int s = fb_text_w(n, 2) <= SCR_W - 40 ? 2 : 1;
+    int h = fb_text_h(s) + 28, y = (SCR_H - h) / 2;
+    fb_rect(f, 0, y, SCR_W, h, th->warn);
+    fb_rect(f, 4, y + 4, SCR_W - 8, h - 8, th->bar);
+    fb_text(f, (SCR_W - fb_text_w(n, s)) / 2, y + 14, n, s, th->chrome_fg);
 }
 
 static uint32_t fnv1a_more(uint32_t h, const void *p, size_t n)
