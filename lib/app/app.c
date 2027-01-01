@@ -1519,7 +1519,7 @@ static void si5(double x, const char *base, char *val, size_t vc, char *unit, si
     else if (ax < 1.0 && ax > 0.0) { x *= 1000.0; p = "m"; }
     double m = fabs(x);
     int dec = m >= 1000.0 ? 1 : m >= 100.0 ? 2 : m >= 10.0 ? 3 : 4;
-    snprintf(val, vc, "%.*f", dec, x);
+    fmt_fixed(val, vc, x, dec, -1);
     snprintf(unit, uc, "%s%s", p, base);
 }
 
